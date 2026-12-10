@@ -1,0 +1,28 @@
+# Local runtime configuration
+/config.json
+/config.local.json
+
+# Runtime telemetry
+/logs/
+/errors/
+/reports/
+/exports/
+
+# PowerShell/editor artifacts
+*.ps1xml
+*. PSScriptAnalyzerSettings.psd1
+.vscode/
+.idea/
+
+# OS artifacts
+Thumbs.db
+.DS_Store
+Desktop.ini
+
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*token*
+*secret*
+*credential*
