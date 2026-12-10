@@ -1,99 +1,153 @@
-# FT Monitor Defender (MMO)
+# MMO — Mono Monitor Defender
 
-**FT Monitor Defender** is a modular, local-first Windows host-monitoring and security-alerting utility. The project is designed to observe system activity, record useful telemetry, and help a user investigate suspicious behavior.
+**العربية:** ‏MMO اختصار لاسم **Mono Monitor Defender (مونو مونيتور ديفندر)**، وهو مشروع مفتوح التطوير لأداة محلية لمراقبة أنشطة نظام Windows، وجمع مؤشرات التشغيل، وتسجيل الأحداث، وإظهار التنبيهات التي تساعد المستخدم على فحص السلوك غير المعتاد.
 
-> **Important:** MMO is not an antivirus, EDR, firewall replacement, or a guarantee of protection. The first release is a monitoring prototype. It does not silently block, terminate, quarantine, or delete anything.
+**English:** **MMO** stands for **Mono Monitor Defender**. It is an evolving, local-first Windows monitoring utility that observes system activity, collects operational indicators, records events, and raises alerts to help users investigate unusual behavior.
 
-## Project status
+> **تنبيه | Notice**
+>
+> **العربية:** ‏MMO في مرحلته الحالية نموذج أولي للمراقبة والتنبيه، وليس برنامج مكافحة فيروسات متكاملًا أو بديلًا عن EDR أو جدار الحماية. لا ينفذ الإصدار الحالي إيقافًا خفيًا للعمليات أو حذفًا تلقائيًا للملفات أو عزلًا تلقائيًا.
+>
+> **English:** MMO is currently a monitoring and alerting prototype, not a full antivirus, EDR, or firewall replacement. The current release does not silently terminate processes, automatically delete files, or perform automatic quarantine.
 
-| Component | Status |
-|---|---|
-| PowerShell CLI entry point | Initial implementation |
-| First-run local setup | Implemented |
-| Process start/stop event monitoring | Initial implementation; requires testing on supported Windows versions |
-| TSV event and error logs | Implemented |
-| Suspicious-path heuristic | Basic warning only; not a malware verdict |
-| Automatic process termination / file deletion | Not implemented |
-| Memory injection and deep DLL inspection | Planned research |
-| Network anomaly detection and MITM detection | Planned; not implemented |
-| Telegram / Webhook / n8n integrations | Planned; disabled in this release |
-| ESP32 companion / DNS filtering | Separate future work; not implemented |
+## حالة المشروع | Project Status
 
-## Requirements
+| المكوّن / Component | الحالة بالعربية / Arabic status | Status in English |
+|---|---|---|
+| نقطة تشغيل PowerShell / PowerShell entry point | تنفيذ أولي | Initial implementation |
+| الإعداد المحلي الأول / First-run setup | موجود | Implemented |
+| مراقبة بدء وانتهاء العمليات / Process start-stop monitoring | تنفيذ أولي يحتاج اختبار Windows | Initial implementation; Windows validation pending |
+| سجلات TSV للأحداث والأخطاء / TSV event and error logs | موجودة | Implemented |
+| التحذير من المسارات غير المعتادة / Unusual-path heuristic | تحذير استدلالي فقط | Heuristic warning only |
+| إنهاء العمليات أو حذف الملفات تلقائيًا / Automatic termination or deletion | غير منفذ | Not implemented |
+| فحص الذاكرة وحقن DLL / Memory and DLL injection inspection | ضمن البحث والتطوير | Research/planned |
+| تحليل الشبكة وMITM / Network and MITM analysis | مخطط | Planned |
+| Telegram وWebhook وn8n | مخطط وغير مفعّل | Planned and disabled |
+| تكامل ESP32 وDNS | مرحلة مستقبلية منفصلة | Separate future phase |
 
+## المتطلبات | Requirements
+
+**العربية:**
+- Windows 10 أو Windows 11.
+- Windows PowerShell 5.1 أو إصدار أحدث.
+- صلاحيات المستخدم العادي تكفي للمراقبة الأساسية؛ قد تتطلب بعض بيانات العمليات صلاحيات إضافية.
+- لا تحتاج النسخة الأولية إلى وحدات PowerShell خارجية.
+
+**English:**
 - Windows 10 or Windows 11.
 - Windows PowerShell 5.1 or later.
-- Standard user permissions for basic process-event monitoring. Some process metadata may be unavailable without elevation.
-- No third-party PowerShell modules are required by the initial monitor.
+- Standard user permissions are sufficient for basic monitoring; some process metadata may require elevated permissions.
+- The initial release does not require third-party PowerShell modules.
 
-## Quick start
+## التشغيل السريع | Quick Start
 
+**العربية:**
+1. نزّل المستودع أو استنسخه.
+2. افتح Windows PowerShell داخل مجلد المشروع.
+3. شغّل الأمر التالي:
+
+**English:**
 1. Download or clone this repository.
-2. Open **Windows PowerShell** in the repository directory.
-3. Run:
+2. Open Windows PowerShell in the project directory.
+3. Run the following command:
 
-   ```powershell
-   .\FT-Monitor-Defender.ps1
-   ```
+```powershell
+.\MMO.ps1
+```
 
-4. On first run, review the local setup notice and choose whether to create the local configuration.
-5. Choose **Start monitoring** from the menu.
-6. Press **Ctrl+C** to stop monitoring.
+**العربية:** عند التشغيل الأول، راجع رسالة الإعداد ووافق على إنشاء ملف الإعداد المحلي. بعد ذلك اختر **Start monitoring** من القائمة، واضغط **Ctrl+C** لإيقاف المراقبة.
 
-If the local execution policy prevents running the script, review your organization's policy and Microsoft's PowerShell execution-policy documentation. Do not blindly weaken the machine-wide policy.
+**English:** On first launch, review the setup notice and approve creation of the local configuration file. Then select **Start monitoring** from the menu. Press **Ctrl+C** to stop monitoring.
 
-## Local files
+**مثال | Example:** إذا منع إعداد تنفيذ PowerShell تشغيل السكربت، راجع سياسة جهازك وتعليمات مسؤول النظام. لا تغيّر سياسة التنفيذ على مستوى الجهاز عشوائيًا. ويمكن استخدام نطاق الجلسة الحالية فقط بعد فهم أثره وموافقة مسؤول الجهاز.
 
-The application creates these files beside the script:
+If PowerShell execution policy prevents the script from running, review your device policy and administrator guidance. Do not weaken the machine-wide policy blindly. A process-scoped execution-policy change should only be considered after understanding its effect and obtaining authorization.
 
-- `config.json` — local user configuration (ignored by Git).
-- `logs\` — append-only monitoring event logs in TSV format.
-- `errors\` — application error logs in TSV format.
+## الملفات المحلية | Local Files
 
-`config.example.json` is a safe template intended for source control. Never commit credentials, bot tokens, private webhook URLs, or personal telemetry.
+**العربية:** ينشئ البرنامج مجلدات وملفات التشغيل محليًا بجوار السكربت:
 
-## Log format
+**English:** The application creates local runtime folders and files beside the script:
 
-TSV records use five columns:
+- `config.json` — إعدادات الجهاز المحلية / Local machine configuration.
+- `logs/ ` — سجلات الأحداث بصيغة TSV / TSV event logs.
+- `errors/ ` — سجلات أخطاء البرنامج / Application error logs.
+- `reports/` — تقارير الجرد الاختيارية / Optional inventory reports.
 
-`Timestamp    Level    Source    Target    Details`
+**العربية:** ملف `config.example.json` نموذج آمن يمكن مشاركته. لا ترفع كلمات المرور أو رموز البوتات أو روابط Webhook الخاصة أو سجلات جهازك الشخصية إلى GitHub.
 
-Dynamic text is sanitized so tabs and line breaks cannot corrupt the row. Target and details fields are quoted.
+**English:** `config.example.json` is a safe shareable template. Never commit passwords, bot tokens, private webhook URLs, or personal machine logs to GitHub.
 
-## Safety model
+## صيغة السجلات | Log Format
 
-- Monitoring and reporting come first; response actions require a separate, explicit design and user consent.
-- This version only reports suspicious paths as heuristic warnings.
-- No automatic Defender exclusions, hidden persistence, self-signing, startup task creation, or remote upload is performed.
-- Treat all alerts as investigation leads, not proof of compromise.
-- Run tests in a disposable Windows VM before relying on the tool.
+**العربية:** يستخدم MMO خمسة أعمدة في كل سجل TSV: الوقت، المستوى، المصدر، الهدف، والتفاصيل. تُنظّف النصوص المتغيرة من علامات الجدولة والأسطر الجديدة حتى لا تفسد بنية السجل.
 
-## Repository layout
+**English:** MMO uses five columns in each TSV record: timestamp, level, source, target, and details. Dynamic text is sanitized to prevent tabs and line breaks from corrupting the log structure.
+
+```text
+Timestamp    Level    Source    Target    Details
+```
+
+**مثال توضيحي | Illustrative example:**
+```text
+2026-12-10 14:30:00    WARNING    ProcessStart    "C:\\Users\\Example\\AppData\\Local\\Temp\\demo.exe"    "Unusual path; investigate"
+```
+
+هذا مثال توضيحي وليس سجلًا حقيقيًا من جهاز مستخدم. / This is an illustrative example, not a real user-device log.
+
+## نموذج الأمان | Safety Model
+
+**العربية:**
+- المراقبة والتسجيل أولًا؛ أي إجراء استجابة يحتاج تصميمًا مستقلًا وموافقة صريحة.
+- التحذير من المسارات غير المعتادة لا يثبت وجود برمجية خبيثة.
+- لا تُنشأ استثناءات Defender ولا مهام بدء تشغيل خفية ولا تُرسل بيانات إلى الخارج في هذه النسخة.
+- اختبر البرنامج داخل جهاز افتراضي تجريبي قبل الاعتماد عليه.
+
+**English:**
+- Monitoring and logging come first; response actions require separate design and explicit consent.
+- An unusual-path warning is not proof of malware.
+- This release does not create Defender exclusions, hidden startup tasks, or remote telemetry uploads.
+- Test the software in a disposable virtual machine before relying on it.
+
+## هيكل المستودع | Repository Layout
 
 ```text
 MMO/
-├── FT-Monitor-Defender.ps1
+├── MMO.ps1
+├── FT-Monitor-Defender.ps1   # Legacy entry point / نقطة تشغيل قديمة
 ├── config.example.json
+├── blocklist.example.json
+├── whitelist.example.json
+├── scripts/
+│   └── ReadOnly-System-Audit.ps1
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── ROADMAP.md
+│   ├── OPERATIONS.md
+│   └── REQUIREMENTS-TRACEABILITY.md
 ├── README.md
 ├── CHANGELOG.md
 ├── SECURITY.md
-├── .gitignore
-└── docs/
-    ├── ARCHITECTURE.md
-    └── ROADMAP.md
+└── .gitignore
 ```
 
-## Documentation
+## التوثيق | Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Security policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+- [معمارية النظام / System Architecture](docs/ARCHITECTURE.md)
+- [خارطة التطوير / Development Roadmap](docs/ROADMAP.md)
+- [دليل التشغيل / Operations Guide](docs/OPERATIONS.md)
+- [تتبع المتطلبات / Requirements Traceability](docs/REQUIREMENTS-TRACEABILITY.md)
+- [سياسة الأمان / Security Policy](SECURITY.md)
+- [سجل التغييرات / Changelog](CHANGELOG.md)
 
-## Naming
+## الاسم والاختصار | Name and Acronym
 
-The documentation uses **FT Monitor Defender** as the project name and **MMO** as the repository/project short name. Earlier working labels included **AFT Sentinel** and **Mono Monitor Defender**.
+**العربية:** الاسم المعتمد للمشروع هو **MMO — Mono Monitor Defender**. لا يُستخدم اسم FT Monitor Defender بوصفه الاسم الرسمي؛ قد يظهر فقط في اسم ملف قديم للتوافق مع الإصدارات السابقة إلى حين إزالته.
 
-## License
+**English:** The official project name is **MMO — Mono Monitor Defender**. FT Monitor Defender is not the official product name; it may appear only in a legacy filename for backward compatibility until that file is retired.
 
-No open-source license has been selected yet. Until a license is added, standard copyright applies and reuse permissions should not be assumed.
+## الترخيص | License
+
+**العربية:** لم يُحدَّد ترخيص مفتوح المصدر بعد. إلى أن يُضاف ملف ترخيص صريح، تظل حقوق النشر محفوظة ولا يُفترض السماح بإعادة الاستخدام أو التوزيع.
+
+**English:** No open-source license has been selected yet. Until an explicit license file is added, standard copyright applies and reuse or redistribution should not be assumed.
