@@ -1,0 +1,33 @@
+{
+  "ProductName": "FT Monitor Defender",
+  "ProductCode": "MMO",
+  "ConfigVersion": 1,
+  "SetupCompleted": false,
+  "Mode": "local",
+  "Monitoring": {
+    "ProcessStartEvents": true,
+    "ProcessStopEvents": true,
+    "CollectCommandLine": true,
+    "WarnOnUnusualExecutablePaths": true
+  },
+  "SuspiciousPathFragments": [
+    "\\AppData\\Local\\Temp\\",
+    "\\AppData\\Roaming\\",
+    "\\Downloads\\",
+    "\\Users\\Public\\"
+  ],
+  "Logging": {
+    "Directory": "logs",
+    "ErrorDirectory": "errors",
+    "Encoding": "utf8"
+  },
+  "ResponsePolicy": {
+    "Mode": "alert-only",
+    "AllowAutomaticTermination": false,
+    "AllowAutomaticDeletion": false
+  },
+  "Integrations": {
+    "Enabled": false,
+    "Provider": "none"
+  }
+}
