@@ -1,0 +1,6 @@
+{
+  "SchemaVersion": 1,
+  "Description": "Example indicators only. No automatic blocking is performed by this prototype.",
+  "Processes": [], "Paths": [], "Sha256": [], "Domains": [], "IpAddresses": [],
+  "Policy": { "Action": "alert-only", "RequireUserConfirmation": true }
+}
