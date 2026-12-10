@@ -1,0 +1,6 @@
+{
+  "SchemaVersion": 1,
+  "Description": "Example trusted-item records. Entries are not proof of safety.",
+  "Processes": [], "Paths": [], "Sha256": [], "Signers": [],
+  "Policy": { "MatchMode": "exact", "RequireReviewOnChange": true }
+}
