@@ -1,69 +1,73 @@
-# MMO Architecture
+# معمارية النظام | System Architecture
 
-## 1. Purpose
+## 1. الهدف | Purpose
 
-MMO (FT Monitor Defender) is a local Windows host-monitoring and alerting utility. Its initial implementation prioritizes process lifecycle visibility and durable local event logs.
+**العربية:** MMO — Mono Monitor Defender أداة محلية لمراقبة نظام Windows والتنبيه عن النشاط غير المعتاد. تركز النسخة الأولية على رصد بدء العمليات وانتهائها وحفظ الأحداث محليًا.
 
-It is not intended to replace Microsoft Defender, a commercial antivirus product, an EDR platform, or a network firewall.
+**English:** MMO — Mono Monitor Defender is a local Windows monitoring and alerting utility. The initial version focuses on observing process starts and exits and storing events locally.
 
-## 2. Initial data flow
+**العربية:** الأداة ليست بديلًا عن Microsoft Defender أو مضاد الفيروسات أو EDR أو جدار الحماية.
+
+**English:** The tool does not replace Microsoft Defender, antivirus software, EDR, or a firewall.
+
+## 2. تدفق البيانات | Data Flow
+
+**العربية:** يوضح المثال التالي مسار الحدث من Windows إلى سجل TSV.
+
+**English:** The example below shows how an event moves from Windows into a TSV log.
 
 ```text
-Windows WMI process events
-          |
-          v
-PowerShell event handler
-          |
-          +----> optional Win32_Process metadata lookup
-          |
-          v
-basic path heuristic
-          |
-          v
-TSV event writer ----> logs/
-          |
-          +-----------> errors/ (application failures only)
+Windows WMI Event
+       |
+       v
+PowerShell Event Handler
+       |
+       +----> Process Metadata (CIM)
+       |
+       v
+Path Heuristic
+       |
+       v
+TSV Writer ---> logs/
+       |
+       +------> errors/
 ```
 
-## 3. Modules
+## 3. الوحدات | Modules
 
-| Module | Responsibility | Initial state |
+| الوحدة / Module | الوظيفة / Responsibility | الحالة / Status |
 |---|---|---|
-| Setup | Create local folders and config | Implemented |
-| Process monitor | Receive process start/stop notifications | Initial implementation |
-| Metadata collector | Read PID, parent PID, path and command line | Best effort |
-| Path heuristic | Flag configured user-writable paths | Basic warning |
-| Event writer | Append sanitized TSV rows | Implemented |
-| Response engine | Stop, quarantine or delete | Not implemented |
-| Network monitor | Map network connections to processes | Planned |
-| Memory inspection | DLL, memory regions and thread analysis | Research/planned |
-| Remote integrations | Webhook / Telegram / n8n | Planned; disabled |
+| الإعداد / Setup | إنشاء الإعدادات والمجلدات / Create config and folders | منفذ / Implemented |
+| مراقبة العمليات / Process Monitor | رصد البدء والانتهاء / Observe start and exit | أولي / Initial |
+| جمع البيانات / Metadata | PID وPPID والمسار / PID, PPID, path | حسب التوفر / Best effort |
+| تحليل المسار / Path Heuristic | التحذير من مسارات محددة / Warn on selected paths | أساسي / Basic |
+| السجلات / Logging | كتابة TSV / Write TSV records | منفذ / Implemented |
+| الاستجابة / Response | إيقاف أو عزل أو حذف / Stop, quarantine, delete | غير منفذ / Not implemented |
+| الشبكة / Network | ربط الاتصالات بالعمليات / Map connections to processes | مخطط / Planned |
+| الذاكرة / Memory | فحص DLL والذاكرة والخيوط / Inspect DLLs, memory, threads | بحث / Research |
+| التكاملات / Integrations | Webhook وTelegram / Webhook and Telegram | مخطط / Planned |
 
-## 4. Log schema
+## 4. بنية السجل | Log Schema
 
-Every row contains five columns:
+**العربية:** يتكون السجل من خمسة حقول: Timestamp وLevel وSource وTarget وDetails. تُنظف النصوص من علامات الجدولة والأسطر الجديدة قبل الكتابة.
 
-1. Timestamp
-2. Level
-3. Source
-4. Target
-5. Details
+**English:** Each log record has five fields: Timestamp, Level, Source, Target, and Details. Dynamic text is sanitized to remove tabs and line breaks before writing.
 
-The Target and Details values are quoted. Tabs and line breaks in dynamic values are replaced with spaces, and embedded quotes are doubled.
+**مثال | Example:**
+```text
+2026-12-12 10:15:00    WARNING    ProcessStart    "C:\\Users\\Demo\\Temp\\sample.exe"    "Unusual path; review required"
+```
+**العربية:** هذا سجل افتراضي للتوضيح، وليس نتيجة فحص حقيقية.  
+**English:** This is a fictional example record, not a real scan result.
 
-## 5. Safety boundaries
+## 5. حدود الأمان | Safety Boundaries
 
-- Alerts are heuristic indicators, not malware verdicts.
-- The initial monitor does not kill processes or delete files.
-- The initial monitor does not create scheduled tasks or hidden startup persistence.
-- The initial monitor does not alter Defender settings or execution policy.
-- No telemetry is uploaded to a remote service.
-- Configuration and runtime logs are local and excluded from Git.
+**العربية:** التحذير الاستدلالي ليس إثباتًا للإصابة. لا ينهي الإصدار الحالي العمليات ولا يحذف الملفات ولا ينشئ تشغيلًا تلقائيًا خفيًا ولا يرفع بيانات إلى الإنترنت.
 
-## 6. Known limitations
+**English:** A heuristic warning is not proof of infection. The current release does not terminate processes, delete files, create hidden persistence, or upload data to the internet.
 
-- WMI event delivery and metadata availability vary by Windows version and permissions.
-- A process can exit before its metadata is queried.
-- Some protected processes may not expose path or command-line data.
-- A suspicious directory is not inherently malicious; legitimate applications also run from these locations.
-- This prototype has not yet been validated across a Windows version matrix.
+## 6. القيود | Known Limitations
+
+**العربية:** قد تختلف بيانات العمليات حسب صلاحيات المستخدم وإصدار Windows، وقد تنتهي العملية قبل جمع بياناتها. وجود ملف في مجلد مؤقت لا يعني وحده أنه ضار.
+
+**English:** Process metadata may vary with user permissions and Windows version, and a process may exit before its metadata is collected. A file in a temporary directory is not inherently malicious.
