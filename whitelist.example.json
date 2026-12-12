@@ -1,6 +1,20 @@
 {
+  "_Comment_AR": "مثال افتراضي لشكل قائمة السماح في MMO. إدراج برنامج في القائمة لا يثبت سلامته بصورة دائمة.",
+  "_Comment_EN": "Fictional example of the MMO allowlist schema. Listing an application does not permanently prove that it is safe.",
   "SchemaVersion": 1,
-  "Description": "Example trusted-item records. Entries are not proof of safety.",
-  "Processes": [], "Paths": [], "Sha256": [], "Signers": [],
-  "Policy": { "MatchMode": "exact", "RequireReviewOnChange": true }
+  "Description": "Illustrative trusted-item records; verify each item independently.",
+  "Processes": [
+    {
+      "Name": "demo-approved-app.exe",
+      "Note_AR": "اسم افتراضي؛ استبدله باسم برنامج تحققت منه بنفسك قبل الاستخدام.",
+      "Note_EN": "Fictional name; replace it with an application you have independently verified before use."
+    }
+  ],
+  "Paths": [],
+  "Sha256": [],
+  "Signers": [],
+  "Policy": {
+    "MatchMode": "exact",
+    "RequireReviewOnChange": true
+  }
 }
