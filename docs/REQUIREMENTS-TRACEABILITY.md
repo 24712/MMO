@@ -1,29 +1,33 @@
-# Requirements Traceability
+# تتبع المتطلبات | Requirements Traceability
 
-This document maps the supplied project briefs to the current repository. It distinguishes implemented behavior from planned research.
+**العربية:** يوضح الجدول ما إذا كان كل مطلب موجودًا في المستودع حاليًا أم ما زال ضمن الخطة.
 
-| Requirement | Current repository evidence | Status |
+**English:** The table shows whether each requirement currently exists in the repository or remains planned.
+
+| المتطلب / Requirement | الدليل / Evidence | الحالة / Status |
 |---|---|---|
-| Local Windows monitoring utility; not a full antivirus/EDR | README and architecture | Documented |
-| First-run local config and log folders | Main PowerShell script | Initial implementation |
-| Process NEW/EXIT events | WMI subscriptions | Initial implementation; Windows validation pending |
-| PID, parent PID, path and command line | CIM metadata lookup | Best effort |
-| Suspicious writable-path warning | Configurable path fragments | Basic heuristic only |
-| Five-column TSV logs | Main script | Implemented; automated tests pending |
-| Blocklist and whitelist JSON | Example schemas | Examples added; enforcement not implemented |
-| Startup, task and service inventory | scripts/ReadOnly-System-Audit.ps1 | Read-only inventory added |
-| Process tree and extended telemetry | Roadmap | Planned |
-| DLL, memory-region and thread inspection | Roadmap | Research/planned |
-| TCP mapping and network anomaly detection | Roadmap | Planned |
-| Rapid file-change / ransomware behavior | Roadmap | Planned |
-| Interactive stop/pause response | Roadmap | Planned; no automatic termination |
-| Webhook / Telegram / n8n | Roadmap | Planned; no remote transfer |
-| ESP32 companion and DNS filtering | Roadmap | Separate future work |
+| مراقبة Windows محليًا / Local Windows monitoring | README والسكربت / README and script | أولي / Initial |
+| الإعداد الأول / First-run setup | MMO.ps1 | أولي / Initial |
+| أحداث بدء وانتهاء العمليات / Process start-stop events | WMI subscriptions | أولي ويحتاج اختبار / Initial; testing pending |
+| PID وPPID والمسار / PID, PPID, path | CIM metadata | حسب التوفر / Best effort |
+| تحذير المسارات / Path warnings | إعدادات المسارات / Path configuration | استدلالي / Heuristic |
+| سجلات TSV / TSV logs | Event writer | منفذ / Implemented |
+| Blocklist وWhitelist | ملفات أمثلة / Example files | أمثلة فقط / Examples only |
+| جرد Startup والمهام والخدمات / Startup, tasks, services inventory | ReadOnly-System-Audit.ps1 | موجود / Added |
+| شجرة العمليات / Process tree | Roadmap | مخطط / Planned |
+| فحص DLL والذاكرة / DLL and memory inspection | Roadmap | بحث / Research |
+| تحليل TCP والشبكة / TCP and network analysis | Roadmap | مخطط / Planned |
+| تحليل سلوك الفدية / Ransomware behavior analysis | Roadmap | مخطط / Planned |
+| الاستجابة التفاعلية / Interactive response | Roadmap | مخطط / Planned |
+| Telegram وWebhook / Telegram and webhook | Roadmap | مخطط / Planned |
+| ESP32 وDNS | Roadmap | مستقبل / Future |
 
-## Interpretation rules
+## قواعد التفسير | Interpretation Rules
 
-- A requirement in a source brief is not evidence that the feature exists in code.
-- A suspicious path, unsigned file, open port, or unusual resource value is an investigation lead, not a malware verdict.
-- Memory inspection needs a threat model, privilege analysis, compatibility matrix and controlled tests.
-- Remote telemetry requires explicit opt-in, field-level redaction, transport security and delivery audit logs.
-- Process termination, quarantine, firewall changes and deletion must be separate, confirmed response actions.
+**العربية:** وجود المطلب في هذه الوثيقة لا يعني أن الميزة نُفذت. كما أن المسار غير المعتاد أو الملف غير الموقع أو المنفذ المفتوح ليس دليلًا قاطعًا على وجود اختراق.
+
+**English:** Listing a requirement here does not mean the feature has been implemented. An unusual path, unsigned file, or open port is not conclusive evidence of compromise.
+
+**العربية:** أي فحص متقدم أو إرسال خارجي يحتاج تحليل صلاحيات ومخاطر واختبارات وموافقة صريحة.
+
+**English:** Advanced inspection or external data transfer requires privilege and risk analysis, testing, and explicit user consent.
