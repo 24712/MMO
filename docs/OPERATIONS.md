@@ -1,33 +1,46 @@
-# Operations and Safe Use
+# التشغيل والاستخدام الآمن | Operations and Safe Use
 
-## Run the monitor
+## تشغيل MMO | Run MMO
 
-From Windows PowerShell 5.1 or later, in the repository directory:
+**العربية:** افتح PowerShell داخل مجلد المستودع، ثم شغّل الملف الرئيسي:
 
-    .\FT-Monitor-Defender.ps1
+**English:** Open PowerShell in the repository directory, then run the main entry point:
 
-Review the local setup prompt, then select **Start monitoring**. Use Ctrl+C to stop.
+```powershell
+.\\MMO.ps1
+```
 
-## Run the read-only inventory
+**العربية:** راجع رسالة الإعداد، ثم اختر Start monitoring. استخدم Ctrl+C لإيقاف المراقبة.
 
-    .\scripts\ReadOnly-System-Audit.ps1
+**English:** Review the setup notice, select Start monitoring, and press Ctrl+C to stop monitoring.
 
-The script exports CSV inventories for startup commands, scheduled tasks and services under reports/. It does not disable tasks, stop services, edit registry values or delete files.
+## جرد النظام للقراءة فقط | Read-Only System Audit
 
-## Local runtime data
+**العربية:** يصدر السكربت تقارير CSV عن عناصر بدء التشغيل والمهام المجدولة والخدمات، دون تعديل إعدادات Windows.
 
-- config.json: machine-local settings; never commit it.
-- logs/: monitoring events.
-- errors/: application errors.
-- reports/: optional inventory exports. These may contain usernames, paths and command lines; treat them as private.
+**English:** The script exports CSV reports about startup entries, scheduled tasks, and services without changing Windows settings.
 
-## Configuration examples
+```powershell
+.\\scripts\\ReadOnly-System-Audit.ps1
+```
 
-The blocklist and whitelist example files document future data shapes; they are not active enforcement controls in this release.
+**مثال | Example:** إذا ظهر اسم خدمة ومسار ملفها في التقرير، فهذا يعني أن السكربت سجّل البيانات فقط؛ لا يعني أنه أوصى بإيقاف الخدمة.
 
-## Limitations
+**Example:** If a service name and executable path appear in the report, the script has only recorded the information; it has not recommended stopping the service.
 
-- Test on a disposable Windows 10/11 VM before relying on it.
-- Metadata may be unavailable for protected or short-lived processes.
-- Command lines and paths can contain sensitive information.
-- No remote upload, automatic blocking, process termination, quarantine, Defender exclusion, scheduled persistence or self-signing is performed.
+## البيانات المحلية | Local Data
+
+- `config.json` — إعدادات الجهاز / Device configuration.
+- `logs/` — سجلات الأحداث / Event logs.
+- `errors/` — أخطاء التطبيق / Application errors.
+- `reports/` — تقارير الجرد / Inventory reports.
+
+**العربية:** قد تحتوي هذه الملفات على أسماء مستخدمين ومسارات وأوامر تشغيل؛ لا تشاركها علنًا قبل مراجعتها.
+
+**English:** These files may contain usernames, paths, and command lines. Review them before sharing publicly.
+
+## حدود الإصدار | Release Limitations
+
+**العربية:** ملفات Blocklist وWhitelist الحالية أمثلة فقط وليست محرك حظر فعالًا. كما أن هذا الإصدار لا يرفع البيانات خارجيًا ولا ينهي العمليات ولا يحذف الملفات.
+
+**English:** The current Blocklist and Whitelist files are examples only, not an active enforcement engine. This release does not upload data externally, terminate processes, or delete files.
