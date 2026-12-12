@@ -14,7 +14,7 @@
 
 | المكوّن / Component | الحالة بالعربية / Arabic status | Status in English |
 |---|---|---|
-| نقطة تشغيل PowerShell / PowerShell entry point | تنفيذ أولي | Initial implementation |
+| البرنامج الأساسي MMO.ps1 / Main MMO program | الملف الرئيسي الذي تُضاف إليه وظائف النظام / Main program where system features are developed | أساسي / Core |
 | الإعداد المحلي الأول / First-run setup | موجود | Implemented |
 | مراقبة بدء وانتهاء العمليات / Process start-stop monitoring | تنفيذ أولي يحتاج اختبار Windows | Initial implementation; Windows validation pending |
 | سجلات TSV للأحداث والأخطاء / TSV event and error logs | موجودة | Implemented |
@@ -114,7 +114,6 @@ Timestamp    Level    Source    Target    Details
 ```text
 MMO/
 ├── MMO.ps1
-├── FT-Monitor-Defender.ps1   # Legacy entry point / نقطة تشغيل قديمة
 ├── config.example.json
 ├── blocklist.example.json
 ├── whitelist.example.json
@@ -142,9 +141,9 @@ MMO/
 
 ## الاسم والاختصار | Name and Acronym
 
-**العربية:** الاسم المعتمد للمشروع هو **MMO — Mono Monitor Defender**. لا يُستخدم اسم FT Monitor Defender بوصفه الاسم الرسمي؛ قد يظهر فقط في اسم ملف قديم للتوافق مع الإصدارات السابقة إلى حين إزالته.
+**العربية:** الاسم المعتمد والوحيد للمشروع هو **MMO — Mono Monitor Defender**. جميع وظائف البرنامج وتطويراته تُنفذ داخل الملف الأساسي `MMO.ps1`، ولا توجد نقطة تشغيل أو واجهة تشغيل إضافية باسم آخر.
 
-**English:** The official project name is **MMO — Mono Monitor Defender**. FT Monitor Defender is not the official product name; it may appear only in a legacy filename for backward compatibility until that file is retired.
+**English:** The only official project name is **MMO — Mono Monitor Defender**. All program features and development are implemented in the main `MMO.ps1` file; there is no separate launcher or alternate entry point.
 
 ## الترخيص | License
 
