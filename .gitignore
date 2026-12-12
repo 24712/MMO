@@ -1,25 +1,25 @@
-# Local runtime configuration
+# الإعدادات المحلية | Local configuration
 /config.json
 /config.local.json
 
-# Runtime telemetry
+# بيانات التشغيل والسجلات | Runtime data and logs
 /logs/
 /errors/
 /reports/
 /exports/
 
-# PowerShell/editor artifacts
+# ملفات PowerShell والمحررات | PowerShell and editor files
 *.ps1xml
-*. PSScriptAnalyzerSettings.psd1
+PSScriptAnalyzerSettings.psd1
 .vscode/
 .idea/
 
-# OS artifacts
+# ملفات نظام التشغيل | Operating-system files
 Thumbs.db
 .DS_Store
 Desktop.ini
 
-# Secrets and local credentials
+# الأسرار وبيانات الدخول | Secrets and credentials
 .env
 .env.*
 !.env.example
