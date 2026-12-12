@@ -1,6 +1,27 @@
 {
+  "_Comment_AR": "مثال افتراضي لشكل قائمة مؤشرات الحظر في MMO. هذه القائمة للتوثيق فقط ولا تنفذ حظرًا فعليًا في الإصدار الحالي.",
+  "_Comment_EN": "Fictional example of the MMO blocklist schema. This file is documentation only and does not enforce blocking in the current release.",
   "SchemaVersion": 1,
-  "Description": "Example indicators only. No automatic blocking is performed by this prototype.",
-  "Processes": [], "Paths": [], "Sha256": [], "Domains": [], "IpAddresses": [],
-  "Policy": { "Action": "alert-only", "RequireUserConfirmation": true }
+  "Description": "Illustrative indicators only; current response mode is alert-only.",
+  "Processes": [
+    {
+      "Name": "demo-untrusted.exe",
+      "Note_AR": "اسم افتراضي للتوضيح، وليس اسم ملف ضار معروف أو توصية بحظره.",
+      "Note_EN": "Fictional placeholder name; not a known malicious file or a recommendation to block it."
+    }
+  ],
+  "Paths": [
+    {
+      "Value": "C:\\Example\\Untrusted\\",
+      "Note_AR": "مسار توضيحي فقط.",
+      "Note_EN": "Illustrative path only."
+    }
+  ],
+  "Sha256": [],
+  "Domains": [],
+  "IpAddresses": [],
+  "Policy": {
+    "Action": "alert-only",
+    "RequireUserConfirmation": true
+  }
 }
