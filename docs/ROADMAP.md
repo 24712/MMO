@@ -1,66 +1,83 @@
-# MMO Roadmap
+# خارطة التطوير | Development Roadmap
 
-This roadmap separates implemented behavior from planned work. A feature must not be described as implemented until code and tests demonstrate it.
+**العربية:** تفصل الخارطة بين ما هو موجود في الكود وما هو مخطط. لا نعلن اكتمال أي ميزة قبل تنفيذها واختبارها.
 
-## Phase 0 — Repository foundation
+**English:** This roadmap separates code that exists from planned work. A feature is not marked complete until it has been implemented and tested.
 
-- [x] Establish project README and naming.
-- [x] Add safe example configuration.
-- [x] Add local runtime-data exclusions.
-- [x] Add architecture, security and change documentation.
+## المرحلة 0 — تأسيس المشروع | Phase 0 — Project Foundation
 
-## Phase 1 — Local process monitoring
+- [x] **العربية:** إنشاء المستودع والتوثيق الأساسي.  
+  **English:** Create the repository and baseline documentation.
+- [x] **العربية:** إضافة نماذج إعدادات لا تحتوي على أسرار.  
+  **English:** Add configuration templates without secrets.
+- [x] **العربية:** استبعاد السجلات المحلية من Git.  
+  **English:** Exclude local logs from Git.
 
-- [x] First-run configuration creation.
-- [x] Separate event and error directories.
-- [x] TSV append logging with field sanitization.
-- [x] Initial WMI process start/stop event subscriptions.
-- [x] Best-effort PID, parent PID, executable path and command-line collection.
-- [x] Heuristic warning for configured user-writable paths.
-- [ ] Validate behavior on Windows 10 and Windows 11.
-- [ ] Add automated tests and sample log fixtures.
-- [ ] Add log rotation and retention controls.
+## المرحلة 1 — مراقبة العمليات | Phase 1 — Process Monitoring
 
-## Phase 2 — Process inventory and startup audit
+- [x] **العربية:** إنشاء الإعداد المحلي عند أول تشغيل.  
+  **English:** Create local configuration on first run.
+- [x] **العربية:** تسجيل أحداث بدء وانتهاء العمليات عبر WMI.  
+  **English:** Record process start and stop events through WMI.
+- [x] **العربية:** جمع PID وPPID والمسار وسطر الأوامر عند توفرها.  
+  **English:** Collect PID, PPID, path, and command line when available.
+- [ ] **العربية:** اختبار Windows 10 وWindows 11.  
+  **English:** Test on Windows 10 and Windows 11.
+- [ ] **العربية:** إضافة اختبارات آلية وتدوير للسجلات.  
+  **English:** Add automated tests and log rotation.
 
-- [ ] Process snapshot and process-tree view.
-- [ ] Startup registry inventory (Run / RunOnce), read-only.
-- [ ] Scheduled task inventory, read-only.
-- [ ] Service inventory with image path and signer metadata.
-- [ ] Digital-signature and file-hash reporting.
+## المرحلة 2 — جرد النظام | Phase 2 — System Inventory
 
-## Phase 3 — Network visibility
+- [ ] **العربية:** عرض شجرة العمليات.  
+  **English:** Display the process tree.
+- [ ] **العربية:** جرد Run وRunOnce والمهام المجدولة.  
+  **English:** Inventory Run/RunOnce keys and scheduled tasks.
+- [ ] **العربية:** جرد الخدمات وفحص التوقيعات والبصمات.  
+  **English:** Inventory services and inspect signatures and hashes.
 
-- [ ] Map TCP connections and listening ports to process IDs.
-- [ ] Separate loopback, private LAN and public destinations.
-- [ ] Establish per-process baselines before anomaly alerts.
-- [ ] Document limits of MITM detection; do not claim detection from traffic volume alone.
+## المرحلة 3 — مراقبة الشبكة | Phase 3 — Network Monitoring
 
-## Phase 4 — Deeper host inspection
+- [ ] **العربية:** ربط اتصالات TCP بمعرفات العمليات.  
+  **English:** Map TCP connections to process IDs.
+- [ ] **العربية:** التمييز بين الشبكة المحلية والوجهات العامة.  
+  **English:** Distinguish local-network and public destinations.
+- [ ] **العربية:** بناء خط أساس قبل إطلاق تنبيهات الشذوذ.  
+  **English:** Establish baselines before generating anomaly alerts.
 
-- [ ] Loaded module inventory and signer/path metadata.
-- [ ] Research safe memory-region and thread inspection.
-- [ ] Evaluate privilege requirements and compatibility.
-- [ ] Build a disposable-VM test plan before enabling advanced inspection.
+## المرحلة 4 — الفحص المتقدم | Phase 4 — Advanced Inspection
 
-## Phase 5 — Response controls
+- [ ] **العربية:** جرد DLL المحملة.  
+  **English:** Inventory loaded DLLs.
+- [ ] **العربية:** دراسة فحص الذاكرة والخيوط بأمان.  
+  **English:** Research safe memory and thread inspection.
+- [ ] **العربية:** اختبار المكونات داخل جهاز افتراضي معزول.  
+  **English:** Test components in an isolated virtual machine.
 
-- [ ] Interactive prompt mode.
-- [ ] Pause/resume controls.
-- [ ] Explicit allowlist/blocklist policy format.
-- [ ] Optional process termination only after confirmation and evidence capture.
-- [ ] No silent deletion or automatic destructive action.
+## المرحلة 5 — الاستجابة | Phase 5 — Response
 
-## Phase 6 — Integrations
+- [ ] **العربية:** تنبيه تفاعلي مع خيارات المستخدم.  
+  **English:** Interactive alerts with user choices.
+- [ ] **العربية:** إيقاف مؤقت واستئناف للمراقبة.  
+  **English:** Pause and resume monitoring.
+- [ ] **العربية:** أي إنهاء عملية يتطلب تأكيدًا صريحًا.  
+  **English:** Any process termination must require explicit confirmation.
+- [ ] **العربية:** منع الحذف الصامت أو التلقائي.  
+  **English:** Prevent silent or automatic deletion.
 
-- [ ] Optional webhook support with explicit opt-in.
-- [ ] Telegram notifications with secrets stored outside the repository.
-- [ ] Retry, timeout, redaction and delivery audit controls.
-- [ ] Remote mode remains disabled by default.
+## المرحلة 6 — التكاملات | Phase 6 — Integrations
 
-## Separate future project — ESP32 companion
+- [ ] **العربية:** Webhook اختياري بعد موافقة المستخدم.  
+  **English:** Optional webhook after user opt-in.
+- [ ] **العربية:** إشعارات Telegram مع حفظ الرموز خارج GitHub.  
+  **English:** Telegram notifications with tokens stored outside GitHub.
+- [ ] **العربية:** إبقاء الإرسال الخارجي معطلًا افتراضيًا.  
+  **English:** Keep external transmission disabled by default.
 
-- [ ] Define threat model and hardware role.
-- [ ] Authenticate devices and protect update channels.
-- [ ] Document DNS filtering limitations, including DoH and DoT.
-- [ ] Keep ESP32 firmware and Windows host agent as separately testable components.
+## مشروع منفصل مستقبلًا — ESP32 | Separate Future Project — ESP32
+
+- [ ] **العربية:** تحديد دور اللوحة ونموذج التهديد.  
+  **English:** Define the board's role and threat model.
+- [ ] **العربية:** تأمين الاتصال وتحديث Firmware.  
+  **English:** Secure communication and firmware updates.
+- [ ] **العربية:** توضيح حدود DNS وDoH وDoT.  
+  **English:** Document DNS, DoH, and DoT limitations.
