@@ -1,5 +1,7 @@
 {
-  "ProductName": "FT Monitor Defender",
+  "_Comment_AR": "مثال إعدادات لمشروع MMO — Mono Monitor Defender. انسخ هذا الملف إلى config.json على جهازك، ولا تضع فيه أسرارًا عند مشاركته.",
+  "_Comment_EN": "Configuration example for MMO — Mono Monitor Defender. Copy this file to config.json on your device, and never include secrets in a shared copy.",
+  "ProductName": "MMO — Mono Monitor Defender",
   "ProductCode": "MMO",
   "ConfigVersion": 1,
   "SetupCompleted": false,
@@ -14,7 +16,9 @@
     "\\AppData\\Local\\Temp\\",
     "\\AppData\\Roaming\\",
     "\\Downloads\\",
-    "\\Users\\Public\\"
+    "\\Users\\Public\\",
+    "\\ProgramData\\",
+    "\\Windows\\Temp\\"
   ],
   "Logging": {
     "Directory": "logs",
