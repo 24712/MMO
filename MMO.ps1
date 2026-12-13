@@ -1,8 +1,3 @@
-# MMO — Mono Monitor Defender (ملف مرجعي وأكواد جاهزة للنسخ)
-
-## 1. سكربت MMO الكامل (`MMO.ps1`)
-
-```powershell
 #Requires -RunAsAdministrator
 #Requires -Version 5.1
 [CmdletBinding()]
