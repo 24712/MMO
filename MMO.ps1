@@ -607,17 +607,18 @@ function Start-MmoMonitoring {
             foreach ($pidKey in $current.Keys) {
                 $procItem = $current[$pidKey]
                 $targetStr = if (-not [string]::IsNullOrWhiteSpace($procItem.Path)) { $procItem.Path } else { ($procItem.Name + ' (PID ' + $procItem.Pid + ')') }
-                $listStatus = Test-ProcessLists -ProcessName $procItem.Name -ExecutablePath $procItem.Path
-                $isSuspicious = Test-SuspiciousPath -Path $procItem.Path
-
                 if (-not $known.ContainsKey($pidKey)) {
+                    $listStatus = Test-ProcessLists -ProcessName $procItem.Name -ExecutablePath $procItem.Path
+                    $isSuspicious = Test-SuspiciousPath -Path $procItem.Path
                     $recentStarts.Enqueue($now)
                     $startDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " PPID=" + $procItem.ParentPid + " Session=" + $procItem.SessionId + " User=" + $procItem.Owner + " MemMB=" + $procItem.MemMb + " CPU_s=" + $procItem.CpuSec + " ListStatus=" + $listStatus + " Cmd=" + $procItem.CommandLine + " started."
                     Write-MmoRecord -Level 'INFO' -Source 'ProcessStart' -Target $targetStr -Details $startDetails
                     Write-ActionStatus ("[REAL LOG - START] " + $startDetails) Green
 
                     $isBurst = ($recentStarts.Count -ge $burstThreshold)
-                    if ($isSuspicious -or $isBurst -or $listStatus -like 'BLOCKLISTED*') {
+                    $isWhitelisted = $listStatus -like 'WHITELISTED*'
+                    $shouldAlert = (($isSuspicious -or $isBurst) -and -not $isWhitelisted) -or ($listStatus -like 'BLOCKLISTED*')
+                    if ($shouldAlert) {
                         $reasons = @()
                         if ($isSuspicious) { $reasons += 'SuspiciousPath' }
                         if ($isBurst) { $reasons += ("IntensiveBurst=" + $recentStarts.Count + "_in_" + $burstWindowSec + "s") }
