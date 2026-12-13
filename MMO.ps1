@@ -579,6 +579,63 @@ function Get-LightweightProcessMap {
 
 
 
+
+if (-not ('MmoNativeProcessControl' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MmoNativeProcessControl {
+    [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr processHandle);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr processHandle);
+    [DllImport("kernel32.dll", SetLastError=true)] public static extern bool CloseHandle(IntPtr handle);
+    public const uint PROCESS_SUSPEND_RESUME = 0x0800;
+    public static bool Suspend(int pid) { IntPtr h=OpenProcess(PROCESS_SUSPEND_RESUME,false,pid); if(h==IntPtr.Zero)return false; try{return NtSuspendProcess(h)==0;}finally{CloseHandle(h);} }
+    public static bool Resume(int pid) { IntPtr h=OpenProcess(PROCESS_SUSPEND_RESUME,false,pid); if(h==IntPtr.Zero)return false; try{return NtResumeProcess(h)==0;}finally{CloseHandle(h);} }
+}
+'@
+}
+function Invoke-MmoLoudAlarm {
+    try { [System.Media.SystemSounds]::Hand.Play(); foreach ($tone in @(1400,950,1400,950,1750)) { [Console]::Beep($tone,240) } }
+    catch { Write-Host (([char]7).ToString()*3) -NoNewline }
+}
+function Send-MmoCriticalTelegramAlert {
+    param([string]$ProcessName,[int]$TargetPid,[string]$ExecutablePath,[string]$Reason,[string]$Status)
+    if (-not $script:Config.Api.Enabled -or $script:Config.Mode -ne 'api') { return }
+    if ($script:Config.Api.Provider -ne 'telegram' -or [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramBotToken) -or [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramChatId)) { return }
+    try {
+        $uri="https://api.telegram.org/bot$($script:Config.Api.TelegramBotToken)/sendMessage"
+        $safeName=[System.Net.WebUtility]::HtmlEncode($ProcessName); $safePath=[System.Net.WebUtility]::HtmlEncode($ExecutablePath)
+        $safeReason=[System.Net.WebUtility]::HtmlEncode($Reason); $safeStatus=[System.Net.WebUtility]::HtmlEncode($Status)
+        $nl=[Environment]::NewLine
+        $message="🚨🔔🚨 <b>[MMO CRITICAL SIREN]</b>$nl<b>MMO $($script:FullVersion)</b>$nlHost: <code>$env:COMPUTERNAME</code>$nlProcess: <code>$safeName</code> (PID: <code>$TargetPid</code>)$nlPath: <code>$safePath</code>$nlStatus: <code>$safeStatus</code>$nlReason: <code>$safeReason</code>"
+        $body=@{chat_id=$script:Config.Api.TelegramChatId;text=$message;parse_mode='HTML';disable_notification=$false}
+        $response=Invoke-RestMethod -Uri $uri -Method Post -Body $body -TimeoutSec 8 -ErrorAction Stop
+        if($response.ok -ne $true){throw 'Telegram API did not confirm delivery.'}
+    } catch { Write-MmoError -Source 'TelegramCritical' -Target 'TelegramAPI' -Details $_.Exception.Message }
+}
+function Invoke-MmoFreezeAndDecision {
+    param([int]$TargetPid,[string]$ProcessName,[string]$ExecutablePath,[string]$Reason)
+    $suspended=$false
+    try{$suspended=[MmoNativeProcessControl]::Suspend($TargetPid)}catch{}
+    $status=if($suspended){'SUSPENDED'}else{'SUSPEND_FAILED'}
+    Invoke-MmoLoudAlarm
+    Write-MmoRecord -Level 'CRITICAL' -Source 'ImmediateFreeze' -Target "$ProcessName ($TargetPid)" -Details "Status=$status; Reason=$Reason" -IsAlert
+    Write-ActionStatus "MMO CRITICAL: $ProcessName (PID $TargetPid) | $status | $Reason" Red
+    Send-MmoCriticalTelegramAlert -ProcessName $ProcessName -TargetPid $TargetPid -ExecutablePath $ExecutablePath -Reason $Reason -Status $status
+    if(-not $suspended){Write-ActionStatus "تعذر تجميد العملية؛ لن يتم إنهاؤها تلقائياً / Suspend failed; no automatic termination." Yellow;return}
+    $decision=''
+    while($decision -notin @('R','P','K','I')){
+        $decision=(Read-Host "اختر الإجراء / Choose action: [R] استكمال (Resume) | [P] إبقاء مجمدة (Pause) | [K] إنهاء نهائي (Kill) | [I] تجاهل واستئناف (Ignore)").Trim().ToUpperInvariant()
+        if($decision -notin @('R','P','K','I')){Write-Host "اختيار غير صحيح / Invalid choice." -ForegroundColor Yellow}
+    }
+    switch($decision){
+        'R' {$ok=[MmoNativeProcessControl]::Resume($TargetPid);$detail=if($ok){'RESUMED'}else{'RESUME_FAILED'};Write-MmoRecord -Level 'INFO' -Source 'UserDecision' -Target "$ProcessName ($TargetPid)" -Details "User selected R / Resume; result=$detail" -IsAlert;Write-ActionStatus "Resume: $detail" Green}
+        'P' {Write-MmoRecord -Level 'WARNING' -Source 'UserDecision' -Target "$ProcessName ($TargetPid)" -Details 'User selected P / Keep process suspended.' -IsAlert;Write-ActionStatus "العملية ما زالت مجمدة / Process remains suspended. PID=$TargetPid" Yellow}
+        'K' {try{Stop-Process -Id $TargetPid -Force -ErrorAction Stop;$detail='KILLED'}catch{$detail='KILL_FAILED: '+$_.Exception.Message};Write-MmoRecord -Level 'ALERT' -Source 'UserDecision' -Target "$ProcessName ($TargetPid)" -Details "User selected K / Kill; result=$detail" -IsAlert;Write-ActionStatus "Kill: $detail" Red}
+        'I' {$ok=[MmoNativeProcessControl]::Resume($TargetPid);$detail=if($ok){'IGNORED_AND_RESUMED'}else{'IGNORE_RESUME_FAILED'};Write-MmoRecord -Level 'WARNING' -Source 'UserDecision' -Target "$ProcessName ($TargetPid)" -Details "User selected I / Ignore; result=$detail" -IsAlert;Write-ActionStatus "Ignore & Resume: $detail" Cyan}
+    }
+}
 function Start-MmoMonitoring {
     Write-Host ''
     Write-Host 'مراقبة العمليات الفورية والسحب العالي والتشغيل المكثف. اضغط Ctrl+C للإيقاف. / Real-time process, high-load & burst monitoring. Press Ctrl+C to stop.' -ForegroundColor Cyan
@@ -627,13 +684,14 @@ function Start-MmoMonitoring {
                         Write-MmoRecord -Level 'ALERT' -Source 'ProcessWarning' -Target $targetStr -Details $alertDetails -IsAlert
                         Write-ActionStatus ("[ALERT -> Alert Folder] " + $alertDetails) Red
 
-                        Send-MmoApiAlert -TextMessage ("🚨 <b>MMO Alert</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$alertDetails</code>") -Payload @{
-                            product   = 'MMO'
-                            level     = 'ALERT'
-                            timestamp = ($now.ToString('yyyy-MM-dd HH:mm:ss'))
-                            host      = $env:COMPUTERNAME
-                            target    = $targetStr
-                            details   = $alertDetails
+                        $criticalReason = ($reasons -join '; ')
+                        if ($isBurst -or ($listStatus -like 'BLOCKLISTED*')) {
+                            Invoke-MmoFreezeAndDecision -TargetPid $procItem.Pid -ProcessName $procItem.Name -ExecutablePath $procItem.Path -Reason $criticalReason
+                        } else {
+                            Send-MmoApiAlert -TextMessage ("🚨 <b>MMO Alert</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$alertDetails</code>") -Payload @{
+                                product='MMO'; level='ALERT'; timestamp=($now.ToString('yyyy-MM-dd HH:mm:ss'))
+                                host=$env:COMPUTERNAME; target=$targetStr; details=$alertDetails
+                            }
                         }
                     }
                 }
@@ -649,14 +707,7 @@ function Start-MmoMonitoring {
                     Write-MmoRecord -Level 'WARNING' -Source 'HighResourceLoad' -Target $targetStr -Details $loadDetails -IsAlert
                     Write-ActionStatus ("[HIGH LOAD WARNING -> Alert Folder] " + $loadDetails) Yellow
 
-                    Send-MmoApiAlert -TextMessage ("⚠️ <b>MMO High Load Warning</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$loadDetails</code>") -Payload @{
-                        product   = 'MMO'
-                        level     = 'WARNING'
-                        timestamp = ($now.ToString('yyyy-MM-dd HH:mm:ss'))
-                        host      = $env:COMPUTERNAME
-                        target    = $targetStr
-                        details   = $loadDetails
-                    }
+                    Invoke-MmoFreezeAndDecision -TargetPid $procItem.Pid -ProcessName $procItem.Name -ExecutablePath $procItem.Path -Reason ($loadReasons -join '; ')
                 }
             }
 
