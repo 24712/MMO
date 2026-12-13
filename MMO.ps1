@@ -11,7 +11,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:AppName = 'MMO — Mono Monitor Defender'
+$script:AppVersion = [version]'1.0.0'
+$script:AppTag = 'beta'
+$script:FullVersion = "v$($script:AppVersion)-$($script:AppTag)"
 $script:TargetRoot = 'C:\MMO'
+$script:TargetScript = Join-Path $script:TargetRoot 'MMO.ps1'
 
 $script:CurrentScriptPath = if (-not [string]::IsNullOrWhiteSpace($PSCommandPath)) {
     $PSCommandPath
@@ -35,28 +40,30 @@ function Write-ActionStatus {
     Write-Host ("[MMO Action] " + $Message) -ForegroundColor $Color
 }
 
-# Auto-relocate to C:\MMO on startup if not already running from C:\MMO
-if (-not [string]::IsNullOrWhiteSpace($script:CurrentScriptPath) -and (Test-Path -LiteralPath $script:CurrentScriptPath)) {
-    $normCurrentDir = ([System.IO.Path]::GetFullPath($script:CurrentDir)).TrimEnd('\')
-    $normTargetDir  = ([System.IO.Path]::GetFullPath($script:TargetRoot)).TrimEnd('\')
-
-    if ($normCurrentDir -ne $normTargetDir -and -not $Relocated) {
-        Write-ActionStatus ("المسار الحالي ليس في C:؛ جاري نقل وتشغيل السكربت من C:\MMO ... / Relocating to C:\MMO...") Yellow
-        if (-not (Test-Path -LiteralPath $script:TargetRoot)) {
-            New-Item -ItemType Directory -Path $script:TargetRoot -Force | Out-Null
+# Version-aware deployment: MMO always runs from C:\MMO\MMO.ps1.
+if (-not [string]::IsNullOrWhiteSpace($script:CurrentScriptPath) -and (Test-Path -LiteralPath $script:CurrentScriptPath) -and -not $Relocated) {
+    $currentFullPath = [System.IO.Path]::GetFullPath($script:CurrentScriptPath)
+    $targetFullPath = [System.IO.Path]::GetFullPath($script:TargetScript)
+    if (-not $currentFullPath.Equals($targetFullPath, [StringComparison]::OrdinalIgnoreCase)) {
+        if (-not (Test-Path -LiteralPath $script:TargetRoot)) { New-Item -ItemType Directory -Path $script:TargetRoot -Force | Out-Null }
+        $targetVersion = [version]'0.0.0'
+        if (Test-Path -LiteralPath $script:TargetScript) {
+            $targetText = Get-Content -LiteralPath $script:TargetScript -Raw -Encoding UTF8
+            if ($targetText -match '\$script:AppVersion\s*=\s*\[version\]\s*[''"]([0-9]+\.[0-9]+\.[0-9]+)[''"]') { $targetVersion = [version]$Matches[1] }
         }
-        $destScript = Join-Path $script:TargetRoot (Split-Path -Leaf $script:CurrentScriptPath)
-        Copy-Item -LiteralPath $script:CurrentScriptPath -Destination $destScript -Force
-
-        $forwardArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $destScript, '-Relocated')
-        if ($SetupOnly)  { $forwardArgs += '-SetupOnly' }
-        if ($Once)       { $forwardArgs += '-Once' }
-        if ($Background) { $forwardArgs += '-Background' }
-
+        if (-not (Test-Path -LiteralPath $script:TargetScript) -or $script:AppVersion -gt $targetVersion) {
+            Copy-Item -LiteralPath $script:CurrentScriptPath -Destination $script:TargetScript -Force
+            Write-ActionStatus "تم نشر النسخة $($script:FullVersion) في C:\MMO\MMO.ps1 / Deployed current version." Green
+        } else {
+            Write-ActionStatus "نسخة C:\MMO هي الأحدث أو مساوية؛ لن يتم استبدالها / Existing target is newer or equal." Cyan
+        }
         $hostExe = (Get-Process -Id $PID).Path
         if ([string]::IsNullOrWhiteSpace($hostExe)) { $hostExe = 'powershell.exe' }
-
-        Start-Process -FilePath $hostExe -ArgumentList $forwardArgs -WorkingDirectory $script:TargetRoot -Wait
+        $forwardArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$script:TargetScript,'-Relocated')
+        if ($SetupOnly) { $forwardArgs += '-SetupOnly' }
+        if ($Once) { $forwardArgs += '-Once' }
+        if ($Background) { $forwardArgs += '-Background' }
+        Start-Process -FilePath $hostExe -ArgumentList $forwardArgs -WorkingDirectory $script:TargetRoot
         exit 0
     }
 }
@@ -66,6 +73,7 @@ $script:ConfigPath     = Join-Path $script:RootPath 'config.json'
 $script:LogsPath       = Join-Path $script:RootPath 'logs'
 $script:ErrorsPath     = Join-Path $script:RootPath 'errors'
 $script:AlertPath      = Join-Path $script:RootPath 'Alert'
+$script:ListsPath      = Join-Path $script:RootPath 'lists'
 $script:DocsPath       = Join-Path $script:RootPath 'MMO_Documentation.md'
 $script:Config         = $null
 $script:LastCertThumbprint = ''
@@ -79,40 +87,41 @@ function Write-TsvField {
     return '"' + $text + '"'
 }
 
+function Initialize-MmoLogStructures {
+    $dateStamp = Get-Date -Format 'yyyy-MM-dd'
+    $headerLine = @('Timestamp','Level','Source','"Target"','"Details"') -join ([char]9)
+    $targets = @(
+        @{ Dir = $script:LogsPath; File = "events_$dateStamp.tsv" },
+        @{ Dir = $script:AlertPath; File = "alert_$dateStamp.tsv" },
+        @{ Dir = $script:ErrorsPath; File = "error_$dateStamp.tsv" }
+    )
+    foreach ($item in $targets) {
+        if (-not (Test-Path -LiteralPath $item.Dir)) { New-Item -ItemType Directory -Path $item.Dir -Force | Out-Null }
+        $fullPath = Join-Path $item.Dir $item.File
+        if (-not (Test-Path -LiteralPath $fullPath)) { Set-Content -LiteralPath $fullPath -Value $headerLine -Encoding UTF8 }
+    }
+    if (-not (Test-Path -LiteralPath $script:ListsPath)) { New-Item -ItemType Directory -Path $script:ListsPath -Force | Out-Null }
+}
+
 function Write-MmoRecord {
     param(
-        [ValidateSet('INFO', 'WARNING', 'ALERT', 'CRITICAL', 'ERROR')]
-        [string]$Level,
-        [string]$Source,
-        [string]$Target,
-        [string]$Details,
-        [switch]$IsError,
-        [switch]$IsAlert
+        [ValidateSet('INFO','WARNING','ALERT','CRITICAL','ERROR')]
+        [string]$Level,[string]$Source,[string]$Target,[string]$Details,
+        [switch]$IsError,[switch]$IsAlert
     )
-
-    $directory = if ($IsError) {
-        $script:ErrorsPath
-    } elseif ($IsAlert -or $Level -in @('WARNING', 'ALERT', 'CRITICAL')) {
-        $script:AlertPath
+    Initialize-MmoLogStructures
+    $dateStamp = Get-Date -Format 'yyyy-MM-dd'
+    if ($IsError -or $Level -eq 'ERROR') {
+        $file = Join-Path $script:ErrorsPath "error_$dateStamp.tsv"
+    } elseif ($IsAlert -or $Level -in @('WARNING','ALERT','CRITICAL')) {
+        $file = Join-Path $script:AlertPath "alert_$dateStamp.tsv"
     } else {
-        $script:LogsPath
+        $file = Join-Path $script:LogsPath "events_$dateStamp.tsv"
     }
-
-    if (-not (Test-Path -LiteralPath $directory)) {
-        New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    }
-
-    $prefix = if ($IsError) { 'error' } elseif ($IsAlert -or $Level -in @('WARNING', 'ALERT', 'CRITICAL')) { 'alert' } else { 'events' }
-    $stamp  = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
-    $file   = Join-Path $directory ($prefix + '_' + $stamp + '.tsv')
-    $line   = @(
-        (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),
-        $Level,
-        $Source,
-        (Write-TsvField $Target),
-        (Write-TsvField $Details)
-    ) -join "`t"
-
+    $line = @(
+        (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Level,
+        (Write-TsvField $Source),(Write-TsvField $Target),(Write-TsvField $Details)
+    ) -join ([char]9)
     Add-Content -LiteralPath $file -Value $line -Encoding UTF8
 }
 
@@ -153,8 +162,14 @@ function New-DefaultConfig {
             '\Windows\Temp\'
         )
         Lists = [ordered]@{
-            AllowlistPaths = @()
-            BlocklistPaths = @()
+            AllowlistPaths   = @()
+            BlocklistPaths   = @()
+            AllowlistHashes  = @()
+            BlocklistHashes  = @()
+            AllowlistIPs     = @()
+            BlocklistIPs     = @()
+            AllowlistDomains = @()
+            BlocklistDomains = @()
         }
         Logging = [ordered]@{
             Directory      = 'logs'
@@ -165,6 +180,7 @@ function New-DefaultConfig {
         }
         ResponsePolicy = [ordered]@{
             Mode                      = 'alert-only'
+            InteractiveFreezeEnabled  = $false
             AllowAutomaticTermination = $false
             AllowAutomaticDeletion    = $false
         }
@@ -242,6 +258,7 @@ function Send-MmoApiAlert {
                 chat_id    = $script:Config.Api.TelegramChatId
                 text       = $TextMessage
                 parse_mode = 'HTML'
+                disable_notification = $false
             }
             Invoke-RestMethod -Uri $uri -Method Post -Body $body -TimeoutSec 8 -ErrorAction Stop | Out-Null
             Write-ActionStatus "تم إرسال تنبيه Telegram API / Sent Telegram alert." Cyan
@@ -468,73 +485,99 @@ function Test-SuspiciousPath {
     return $false
 }
 
-function Export-ProcessSnapshotNow {
-    Write-ActionStatus "جاري أخذ لقطة فورية للعمليات وتصديرها إلى CSV / Taking immediate process snapshot..." Cyan
-    $procs = @(Get-Process -ErrorAction SilentlyContinue)
-    $cimMap = @{}
-    foreach ($c in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
-        $cimMap[[int]$c.ProcessId] = $c
-    }
+function Get-FileSha256Safe {
+    param([string]$FilePath)
+    if ([string]::IsNullOrWhiteSpace($FilePath) -or -not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return '' }
+    try { return (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant() }
+    catch { return '' }
+}
 
-    $rows = foreach ($p in $procs) {
+function Test-ProcessLists {
+    param([string]$ProcessName,[string]$ExecutablePath)
+    $name = [System.IO.Path]::GetFileNameWithoutExtension([string]$ProcessName)
+    $path = [string]$ExecutablePath
+    foreach ($item in @($script:Config.Lists.AllowlistPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$item) -and ($name -ieq [string]$item -or $path.IndexOf([string]$item,[StringComparison]::OrdinalIgnoreCase) -ge 0)) { return 'WHITELISTED' }
+    }
+    foreach ($item in @($script:Config.Lists.BlocklistPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$item) -and ($name -ieq [string]$item -or $path.IndexOf([string]$item,[StringComparison]::OrdinalIgnoreCase) -ge 0)) { return 'BLOCKLISTED' }
+    }
+    $hash = Get-FileSha256Safe -FilePath $path
+    if ($hash -and (@($script:Config.Lists.AllowlistHashes) -contains $hash)) { return 'WHITELISTED_HASH' }
+    if ($hash -and (@($script:Config.Lists.BlocklistHashes) -contains $hash)) { return 'BLOCKLISTED_HASH' }
+    return 'NEUTRAL'
+}
+
+function Export-ProcessSnapshotNow {
+    Write-ActionStatus "جاري أخذ لقطة فورية للعمليات بصيغة TSV / Taking process snapshot (TSV)..." Cyan
+    Initialize-MmoLogStructures
+    $cimMap = @{}
+    foreach ($c in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) { $cimMap[[int]$c.ProcessId] = $c }
+    $rows = foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
         $pidVal = [int]$p.Id
         $cim = if ($cimMap.ContainsKey($pidVal)) { $cimMap[$pidVal] } else { $null }
         $pathVal = if ($cim -and $cim.ExecutablePath) { [string]$cim.ExecutablePath } else { 'N/A' }
-
+        $cmdVal = if ($cim -and $cim.CommandLine) { ([string]$cim.CommandLine -replace '[\r\n\t]+',' ') } else { 'N/A' }
         [PSCustomObject]@{
-            ProcessId       = $pidVal
-            ParentProcessId = if ($cim) { $cim.ParentProcessId } else { 'N/A' }
-            Name            = $p.ProcessName
-            SessionId       = if ($cim) { $cim.SessionId } else { 'N/A' }
-            WorkingSetMb    = [math]::Round(($p.WorkingSet64 / 1MB), 2)
-            ExecutablePath  = $pathVal
-            CommandLine     = if ($cim -and $cim.CommandLine) { $cim.CommandLine } else { 'N/A' }
-            SuspiciousPath  = (Test-SuspiciousPath -Path $pathVal)
+            ProcessId = $pidVal
+            ParentProcessId = if ($cim) { [int]$cim.ParentProcessId } else { 'N/A' }
+            Name = [string]$p.ProcessName
+            SessionId = if ($cim) { [int]$cim.SessionId } else { 'N/A' }
+            WorkingSet64 = [int64]$p.WorkingSet64
+            ExecutablePath = $pathVal
+            CommandLine = $cmdVal
+            ListStatus = Test-ProcessLists -ProcessName $p.ProcessName -ExecutablePath $pathVal
+            SuspiciousPath = Test-SuspiciousPath -Path $pathVal
         }
     }
-
-    if (-not (Test-Path -LiteralPath $script:LogsPath)) {
-        New-Item -ItemType Directory -Path $script:LogsPath -Force | Out-Null
+    $outTsv = Join-Path $script:LogsPath ('Snapshot_Processes_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss') + '.tsv')
+    $tempTsv = $outTsv + '.tmp'
+    try {
+        @($rows) | Export-Csv -LiteralPath $tempTsv -Delimiter ([char]9) -NoTypeInformation -Encoding UTF8
+        Move-Item -LiteralPath $tempTsv -Destination $outTsv -Force
+        $rowCount = @($rows).Count
+        Write-MmoRecord -Level 'INFO' -Source 'SnapshotTSV' -Target $outTsv -Details ("Exported TSV process count: " + $rowCount)
+        Write-ActionStatus ("تم حفظ اللقطة بصيغة TSV (" + $rowCount + " عملية) / Snapshot saved: " + $outTsv) Green
+    } catch {
+        if (Test-Path -LiteralPath $tempTsv) { Remove-Item -LiteralPath $tempTsv -Force -ErrorAction SilentlyContinue }
+        Write-MmoError -Source 'SnapshotTSV' -Target $outTsv -Details $_.Exception.Message
+        throw
     }
-    $outCsv = Join-Path $script:LogsPath ('Snapshot_Processes_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss') + '.csv')
-    $rows | Export-Csv -Path $outCsv -NoTypeInformation -Encoding UTF8
-    $rowCount = @($rows).Count
-    Write-MmoRecord -Level 'INFO' -Source 'Snapshot' -Target $outCsv -Details ("Exported process count: " + $rowCount)
-    Write-ActionStatus ("تم حفظ اللقطة الفورية (" + $rowCount + " عملية) / Snapshot saved: " + $outCsv) Green
 }
 
+
+
 function Get-LightweightProcessMap {
+    $cimMap = @{}
+    foreach ($c in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) { $cimMap[[int]$c.ProcessId] = $c }
     $map = @{}
     foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
         $pidVal = [int]$p.Id
-        $exePath = ''
+        $cim = if ($cimMap.ContainsKey($pidVal)) { $cimMap[$pidVal] } else { $null }
+        $path = if ($cim -and $cim.ExecutablePath) { [string]$cim.ExecutablePath } else { '' }
+        $commandLine = if ($cim -and $cim.CommandLine) { ([string]$cim.CommandLine -replace '[\r\n\t]+',' ') } else { '' }
+        $owner = 'N/A'
+        if ($cim) {
+            try {
+                $ownerInfo = Invoke-CimMethod -InputObject $cim -MethodName GetOwner -ErrorAction Stop
+                if ($ownerInfo.ReturnValue -eq 0) { $owner = "$($ownerInfo.Domain)\$($ownerInfo.User)" }
+            } catch {}
+        }
         $cpuSec = 0.0
         $memMb = 0.0
-        try {
-            if ($p.Path) { $exePath = [string]$p.Path }
-        } catch {
-            $exePath = ''
-        }
-        try {
-            $memMb = [math]::Round(([double]$p.WorkingSet64 / 1MB), 2)
-        } catch {
-            $memMb = 0.0
-        }
-        try {
-            $cpuSec = [math]::Round([double]$p.CPU, 2)
-        } catch {
-            $cpuSec = 0.0
-        }
+        try { $memMb = [math]::Round(([double]$p.WorkingSet64 / 1MB),2) } catch {}
+        try { $cpuSec = [math]::Round([double]$p.CPU,2) } catch {}
         $map[$pidVal] = [PSCustomObject]@{
-            Pid   = $pidVal
-            Name  = [string]$p.ProcessName
-            Path  = $exePath
-            MemMb = $memMb
-            CpuSec = $cpuSec
+            Pid=$pidVal; ParentPid=if ($cim) {[int]$cim.ParentProcessId} else {-1}
+            SessionId=if ($cim) {[int]$cim.SessionId} else {-1}
+            Name=[string]$p.ProcessName; Owner=$owner; Path=$path
+            CommandLine=$commandLine; MemMb=$memMb; CpuSec=$cpuSec
         }
     }
     return $map
 }
+
+
 
 function Start-MmoMonitoring {
     Write-Host ''
@@ -564,19 +607,21 @@ function Start-MmoMonitoring {
             foreach ($pidKey in $current.Keys) {
                 $procItem = $current[$pidKey]
                 $targetStr = if (-not [string]::IsNullOrWhiteSpace($procItem.Path)) { $procItem.Path } else { ($procItem.Name + ' (PID ' + $procItem.Pid + ')') }
+                $listStatus = Test-ProcessLists -ProcessName $procItem.Name -ExecutablePath $procItem.Path
+                $isSuspicious = Test-SuspiciousPath -Path $procItem.Path
 
                 if (-not $known.ContainsKey($pidKey)) {
                     $recentStarts.Enqueue($now)
-                    $startDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " MemMB=" + $procItem.MemMb + " CPU_s=" + $procItem.CpuSec + " started."
+                    $startDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " PPID=" + $procItem.ParentPid + " Session=" + $procItem.SessionId + " User=" + $procItem.Owner + " MemMB=" + $procItem.MemMb + " CPU_s=" + $procItem.CpuSec + " ListStatus=" + $listStatus + " Cmd=" + $procItem.CommandLine + " started."
                     Write-MmoRecord -Level 'INFO' -Source 'ProcessStart' -Target $targetStr -Details $startDetails
                     Write-ActionStatus ("[REAL LOG - START] " + $startDetails) Green
 
-                    $isSuspicious = Test-SuspiciousPath -Path $procItem.Path
                     $isBurst = ($recentStarts.Count -ge $burstThreshold)
-                    if ($isSuspicious -or $isBurst) {
+                    if ($isSuspicious -or $isBurst -or $listStatus -like 'BLOCKLISTED*') {
                         $reasons = @()
                         if ($isSuspicious) { $reasons += 'SuspiciousPath' }
                         if ($isBurst) { $reasons += ("IntensiveBurst=" + $recentStarts.Count + "_in_" + $burstWindowSec + "s") }
+                        if ($listStatus -like 'BLOCKLISTED*') { $reasons += $listStatus }
                         $alertDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " Warning=" + ($reasons -join '; ')
                         Write-MmoRecord -Level 'ALERT' -Source 'ProcessWarning' -Target $targetStr -Details $alertDetails -IsAlert
                         Write-ActionStatus ("[ALERT -> Alert Folder] " + $alertDetails) Red
@@ -618,7 +663,7 @@ function Start-MmoMonitoring {
                 if (-not $current.ContainsKey($oldPid)) {
                     $oldItem = $known[$oldPid]
                     $targetStr = if (-not [string]::IsNullOrWhiteSpace($oldItem.Path)) { $oldItem.Path } else { ($oldItem.Name + ' (PID ' + $oldItem.Pid + ')') }
-                    $exitDetails = "Process=" + $oldItem.Name + " PID=" + $oldItem.Pid + " exited."
+                    $exitDetails = "Process=" + $oldItem.Name + " PID=" + $oldItem.Pid + " PPID=" + $oldItem.ParentPid + " Session=" + $oldItem.SessionId + " User=" + $oldItem.Owner + " MemMB=" + $oldItem.MemMb + " CPU_s=" + $oldItem.CpuSec + " Cmd=" + $oldItem.CommandLine + " exited."
                     Write-MmoRecord -Level 'INFO' -Source 'ProcessStop' -Target $targetStr -Details $exitDetails
                     Write-ActionStatus ("[REAL LOG - EXIT] " + $exitDetails) DarkGray
                     if ($alertedHighLoad.ContainsKey($oldPid)) { [void]$alertedHighLoad.Remove($oldPid) }
@@ -635,6 +680,39 @@ function Start-MmoMonitoring {
     }
 }
 
+function Test-MmoApiConnection {
+    Write-ActionStatus "اختبار الاتصال بالـ API / Testing API connection..." Cyan
+    if (-not $script:Config.Api.Enabled -or $script:Config.Mode -ne 'api') {
+        Write-ActionStatus "فعّل وضع API أولاً من إعدادات الربط / Enable API mode first." Yellow
+        return
+    }
+    try {
+        if ($script:Config.Api.Provider -eq 'telegram' -and
+            -not [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramBotToken) -and
+            -not [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramChatId)) {
+            $uri = "https://api.telegram.org/bot$($script:Config.Api.TelegramBotToken)/sendMessage"
+            $testText = "MMO API Test ($($script:FullVersion))" + [Environment]::NewLine + "Host: $env:COMPUTERNAME" + [Environment]::NewLine + "Time: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+            $body = @{ chat_id=$script:Config.Api.TelegramChatId; text=$testText; disable_notification=$false }
+            $response = Invoke-RestMethod -Uri $uri -Method Post -Body $body -TimeoutSec 10 -ErrorAction Stop
+            if ($response.ok -ne $true) { throw 'Telegram API returned an unsuccessful response.' }
+            Write-MmoRecord -Level 'INFO' -Source 'ApiTest' -Target 'Telegram' -Details 'Telegram API test succeeded.'
+        } elseif (-not [string]::IsNullOrWhiteSpace($script:Config.Api.EndpointUrl)) {
+            $headers = @{}
+            if (-not [string]::IsNullOrWhiteSpace($script:Config.Api.ApiKeyValue)) {
+                $headerName = if ([string]::IsNullOrWhiteSpace($script:Config.Api.ApiKeyHeader)) { 'X-API-Key' } else { [string]$script:Config.Api.ApiKeyHeader }
+                $headers[$headerName] = [string]$script:Config.Api.ApiKeyValue
+            }
+            $payload = @{ product=$script:AppName; version=$script:FullVersion; event='API_TEST'; host=$env:COMPUTERNAME; timestamp=(Get-Date -Format 'o') } | ConvertTo-Json -Depth 4
+            Invoke-RestMethod -Uri $script:Config.Api.EndpointUrl -Method Post -Headers $headers -ContentType 'application/json' -Body $payload -TimeoutSec 10 -ErrorAction Stop | Out-Null
+            Write-MmoRecord -Level 'INFO' -Source 'ApiTest' -Target $script:Config.Api.EndpointUrl -Details 'Webhook API test succeeded.'
+        } else { throw 'API provider or credentials are incomplete.' }
+        Write-ActionStatus "نجح اختبار API / API test succeeded." Green
+    } catch {
+        Write-MmoError -Source 'ApiTest' -Target $script:Config.Api.Provider -Details $_.Exception.Message
+        Write-ActionStatus ("فشل اختبار API / API test failed: " + $_.Exception.Message) Red
+    }
+}
+
 function Show-MmoMenu {
     while ($true) {
         Write-Host ''
@@ -644,11 +722,13 @@ function Show-MmoMenu {
         Write-Host '[2] فتح مجلد السجلات / Open logs folder'
         Write-Host '[3] فتح مجلد التنبيهات / Open Alert folder'
         Write-Host '[4] عرض الإعدادات الحالية / Show current configuration'
-        Write-Host '[5] أخذ لقطة فورية للعمليات / Start Take Snapshot Now (CSV)'
+        Write-Host '[5] أخذ لقطة فورية للعمليات / Start Take Snapshot Now (TSV)'
         Write-Host '[6] إعداد API والتنبيهات / Configure API & Alerts'
         Write-Host '[7] تشغيل الإعداد الأولي (4 خطوات) / Run 4-Step Setup'
         Write-Host '[8] إنهاء جميع العمليات الخاصة بالبرنامج السابق / Stop previous monitor processes'
         Write-Host '[9] حذف ملفات الكونفج والإعداد / Delete config & setup files'
+        Write-Host '[10] فتح مجلد الأخطاء / Open errors folder'
+        Write-Host '[11] اختبار API / Test API'
         Write-Host '[0] خروج / Exit'
         $choice = Read-Host 'اختر خيارًا / Select an option'
 
@@ -678,6 +758,11 @@ function Show-MmoMenu {
                     Run-FourStepSetup
                 }
             }
+            '10' {
+                if (-not (Test-Path -LiteralPath $script:ErrorsPath)) { New-Item -ItemType Directory -Path $script:ErrorsPath -Force | Out-Null }
+                Start-Process -FilePath $script:ErrorsPath
+            }
+            '11' { Test-MmoApiConnection }
             '0' {
                 Write-ActionStatus "خروج من البرنامج / Exiting MMO..." Gray
                 return
@@ -689,13 +774,15 @@ function Show-MmoMenu {
 
 try {
     Write-ActionStatus "[1/4] التحقق من مجلدات العمل (logs / Alert / errors) / Step 1: Checking folders..." Cyan
-    foreach ($dir in @($script:LogsPath, $script:ErrorsPath, $script:AlertPath)) {
+    foreach ($dir in @($script:LogsPath, $script:ErrorsPath, $script:AlertPath, $script:ListsPath)) {
         if (-not (Test-Path -LiteralPath $dir)) {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
             Write-ActionStatus ("تم إنشاء المجلد / Created folder: " + $dir) Green
         }
     }
 
+    Initialize-MmoLogStructures
+    Write-MmoRecord -Level 'INFO' -Source 'Startup' -Target 'MMO' -Details ("Startup " + $script:FullVersion)
     Write-ActionStatus "[2/4] فحص ملف التكوين config.json / Step 2: Checking config.json..." Cyan
     if (Test-Path -LiteralPath $script:ConfigPath) {
         $script:Config = Repair-ConfigSchema (Get-Content -LiteralPath $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json)
