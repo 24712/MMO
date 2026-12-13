@@ -4,36 +4,78 @@
 param(
     [switch]$SetupOnly,
     [switch]$Once,
-    [switch]$Background
+    [switch]$Background,
+    [switch]$Relocated
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:RootPath = if (-not [string]::IsNullOrWhiteSpace($PSCommandPath)) {
-    Split-Path -Parent $PSCommandPath
+$script:TargetRoot = 'C:\MMO'
+
+$script:CurrentScriptPath = if (-not [string]::IsNullOrWhiteSpace($PSCommandPath)) {
+    $PSCommandPath
 } elseif ($MyInvocation.MyCommand -and ($MyInvocation.MyCommand.PSObject.Properties.Name -contains 'Path') -and -not [string]::IsNullOrWhiteSpace($MyInvocation.MyCommand.Path)) {
-    Split-Path -Parent $MyInvocation.MyCommand.Path
+    $MyInvocation.MyCommand.Path
+} else {
+    ''
+}
+
+$script:CurrentDir = if (-not [string]::IsNullOrWhiteSpace($script:CurrentScriptPath)) {
+    Split-Path -Parent $script:CurrentScriptPath
 } else {
     (Get-Location).Path
 }
-
-$script:ConfigPath = Join-Path $script:RootPath 'config.json'$script:LogsPath   = Join-Path $script:RootPath 'logs'$script:ErrorsPath = Join-Path $script:RootPath 'errors'$script:AlertPath  = Join-Path $script:RootPath 'Alert'$script:DocsPath   = Join-Path $script:RootPath 'MMO_Documentation.md'$script:Config     = $null$script:LastCertThumbprint = ''
 
 function Write-ActionStatus {
     param(
         [string]$Message,
         [ConsoleColor]$Color = [ConsoleColor]::Gray
     )
-    Write-Host ("[MMO Action] " + $Message) -ForegroundColor$Color
+    Write-Host ("[MMO Action] " + $Message) -ForegroundColor $Color
 }
+
+# Auto-relocate to C:\MMO on startup if not already running from C:\MMO
+if (-not [string]::IsNullOrWhiteSpace($script:CurrentScriptPath) -and (Test-Path -LiteralPath $script:CurrentScriptPath)) {
+    $normCurrentDir = ([System.IO.Path]::GetFullPath($script:CurrentDir)).TrimEnd('\')
+    $normTargetDir  = ([System.IO.Path]::GetFullPath($script:TargetRoot)).TrimEnd('\')
+
+    if ($normCurrentDir -ne $normTargetDir -and -not $Relocated) {
+        Write-ActionStatus ("المسار الحالي ليس في C:؛ جاري نقل وتشغيل السكربت من C:\MMO ... / Relocating to C:\MMO...") Yellow
+        if (-not (Test-Path -LiteralPath $script:TargetRoot)) {
+            New-Item -ItemType Directory -Path $script:TargetRoot -Force | Out-Null
+        }
+        $destScript = Join-Path $script:TargetRoot (Split-Path -Leaf $script:CurrentScriptPath)
+        Copy-Item -LiteralPath $script:CurrentScriptPath -Destination $destScript -Force
+
+        $forwardArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $destScript, '-Relocated')
+        if ($SetupOnly)  { $forwardArgs += '-SetupOnly' }
+        if ($Once)       { $forwardArgs += '-Once' }
+        if ($Background) { $forwardArgs += '-Background' }
+
+        $hostExe = (Get-Process -Id $PID).Path
+        if ([string]::IsNullOrWhiteSpace($hostExe)) { $hostExe = 'powershell.exe' }
+
+        Start-Process -FilePath $hostExe -ArgumentList $forwardArgs -WorkingDirectory $script:TargetRoot -Wait
+        exit 0
+    }
+}
+
+$script:RootPath       = $script:TargetRoot
+$script:ConfigPath     = Join-Path $script:RootPath 'config.json'
+$script:LogsPath       = Join-Path $script:RootPath 'logs'
+$script:ErrorsPath     = Join-Path $script:RootPath 'errors'
+$script:AlertPath      = Join-Path $script:RootPath 'Alert'
+$script:DocsPath       = Join-Path $script:RootPath 'MMO_Documentation.md'
+$script:Config         = $null
+$script:LastCertThumbprint = ''
 
 function Write-TsvField {
     param([AllowNull()][object]$Value)
 
     $text = if ($null -eq $Value) { '' } else { [string]$Value }
-    $text =$text -replace '[\r\n\t]+', ' '
-    $text =$text -replace '"', '""'
+    $text = $text -replace '[\r\n\t]+', ' '
+    $text = $text -replace '"', '""'
     return '"' + $text + '"'
 }
 
@@ -48,8 +90,9 @@ function Write-MmoRecord {
         [switch]$IsAlert
     )
 
-    $directory = if ($IsError) {$script:ErrorsPath
-    } elseif ($IsAlert -or$Level -in @('WARNING', 'ALERT', 'CRITICAL')) {
+    $directory = if ($IsError) {
+        $script:ErrorsPath
+    } elseif ($IsAlert -or $Level -in @('WARNING', 'ALERT', 'CRITICAL')) {
         $script:AlertPath
     } else {
         $script:LogsPath
@@ -59,10 +102,13 @@ function Write-MmoRecord {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
     }
 
-    $prefix = if ($IsError) { 'error' } elseif ($IsAlert -or$Level -in @('WARNING', 'ALERT', 'CRITICAL')) { 'alert' } else { 'events' }
-    $stamp  = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'$file   = Join-Path $directory ($prefix + '_' + $stamp + '.tsv')$line   = @(
+    $prefix = if ($IsError) { 'error' } elseif ($IsAlert -or $Level -in @('WARNING', 'ALERT', 'CRITICAL')) { 'alert' } else { 'events' }
+    $stamp  = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
+    $file   = Join-Path $directory ($prefix + '_' + $stamp + '.tsv')
+    $line   = @(
         (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),
-        $Level,$Source,
+        $Level,
+        $Source,
         (Write-TsvField $Target),
         (Write-TsvField $Details)
     ) -join "`t"
@@ -84,7 +130,7 @@ function New-DefaultConfig {
     return [ordered]@{
         ProductName    = 'MMO — Mono Monitor Defender'
         ProductCode    = 'MMO'
-        ConfigVersion  = 3
+        ConfigVersion  = 4
         SetupCompleted = $false
         Mode           = 'local'
         Monitoring     = [ordered]@{
@@ -95,6 +141,8 @@ function New-DefaultConfig {
             PollIntervalMs               = 500
             BurstWindowSeconds           = 5
             BurstThresholdCount          = 4
+            HighMemoryMbThreshold        = 800
+            HighCpuSecondsThreshold      = 30
         }
         SuspiciousPathFragments = @(
             '\AppData\Local\Temp\',
@@ -189,7 +237,7 @@ function Send-MmoApiAlert {
         if ($script:Config.Api.Provider -eq 'telegram' -and
             -not [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramBotToken) -and
             -not [string]::IsNullOrWhiteSpace($script:Config.Api.TelegramChatId)) {
-            $uri  = "[https://api.telegram.org/bot$($script:Config.Api.TelegramBotToken)/sendMessage](https://api.telegram.org/bot$($script:Config.Api.TelegramBotToken)/sendMessage)"
+            $uri  = "https://api.telegram.org/bot$($script:Config.Api.TelegramBotToken)/sendMessage"
             $body = @{
                 chat_id    = $script:Config.Api.TelegramChatId
                 text       = $TextMessage
@@ -290,9 +338,9 @@ function Step-FixAndTrustCertificate {
         $rootStore.Close()
 
         $signedOk = $false
-        if (-not [string]::IsNullOrWhiteSpace($PSCommandPath) -and (Test-Path -LiteralPath $PSCommandPath)) {
+        if (-not [string]::IsNullOrWhiteSpace($script:CurrentScriptPath) -and (Test-Path -LiteralPath $script:CurrentScriptPath)) {
             try {
-                Set-AuthenticodeSignature -FilePath $PSCommandPath -Certificate $certObj -ErrorAction Stop | Out-Null
+                Set-AuthenticodeSignature -FilePath $script:CurrentScriptPath -Certificate $certObj -ErrorAction Stop | Out-Null
                 $signedOk = $true
             }
             catch {
@@ -323,6 +371,7 @@ function Step-DocumentCertificateAndSetup {
     $doc = @"
 # MMO — Mono Monitor Defender
 
+- **Root Path:** $($script:RootPath)
 - **Mode / الوضع:** $($script:Config.Mode)
 - **API Enabled / تفعيل API:** $($script:Config.Api.Enabled)
 - **Setup Completed / اكتمال الإعداد:** $($script:Config.SetupCompleted)
@@ -334,7 +383,7 @@ function Step-DocumentCertificateAndSetup {
 
 ## Directories / المجلدات
 - Logs: $($script:LogsPath)
-- Alerts / Warnings / Intensive Activity: $($script:AlertPath)
+- Alerts / Warnings / High Load & Intensive Activity: $($script:AlertPath)
 - Errors: $($script:ErrorsPath)
 "@
     Set-Content -LiteralPath $script:DocsPath -Value $doc -Encoding UTF8
@@ -437,7 +486,7 @@ function Export-ProcessSnapshotNow {
             ParentProcessId = if ($cim) { $cim.ParentProcessId } else { 'N/A' }
             Name            = $p.ProcessName
             SessionId       = if ($cim) { $cim.SessionId } else { 'N/A' }
-            WorkingSet64    = $p.WorkingSet64
+            WorkingSetMb    = [math]::Round(($p.WorkingSet64 / 1MB), 2)
             ExecutablePath  = $pathVal
             CommandLine     = if ($cim -and $cim.CommandLine) { $cim.CommandLine } else { 'N/A' }
             SuspiciousPath  = (Test-SuspiciousPath -Path $pathVal)
@@ -459,15 +508,29 @@ function Get-LightweightProcessMap {
     foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
         $pidVal = [int]$p.Id
         $exePath = ''
+        $cpuSec = 0.0
+        $memMb = 0.0
         try {
             if ($p.Path) { $exePath = [string]$p.Path }
         } catch {
             $exePath = ''
         }
+        try {
+            $memMb = [math]::Round(([double]$p.WorkingSet64 / 1MB), 2)
+        } catch {
+            $memMb = 0.0
+        }
+        try {
+            $cpuSec = [math]::Round([double]$p.CPU, 2)
+        } catch {
+            $cpuSec = 0.0
+        }
         $map[$pidVal] = [PSCustomObject]@{
-            Pid  = $pidVal
-            Name = [string]$p.ProcessName
-            Path = $exePath
+            Pid   = $pidVal
+            Name  = [string]$p.ProcessName
+            Path  = $exePath
+            MemMb = $memMb
+            CpuSec = $cpuSec
         }
     }
     return $map
@@ -475,15 +538,18 @@ function Get-LightweightProcessMap {
 
 function Start-MmoMonitoring {
     Write-Host ''
-    Write-Host 'مراقبة العمليات والتشغيل المكثف/المشبوه. اضغط Ctrl+C للإيقاف. / Live process & burst/suspicious monitoring. Press Ctrl+C to stop.' -ForegroundColor Cyan
-    Write-ActionStatus "بدء المراقبة الفورية للعمليات ورصد النشاط المكثف أو المشبوه / Starting live process monitor..." Cyan
+    Write-Host 'مراقبة العمليات الفورية والسحب العالي والتشغيل المكثف. اضغط Ctrl+C للإيقاف. / Real-time process, high-load & burst monitoring. Press Ctrl+C to stop.' -ForegroundColor Cyan
+    Write-ActionStatus "بدء المراقبة وتسجيل كل عملية فوراً + رصد السحب العالي / Starting real-time monitoring..." Cyan
     Write-MmoRecord -Level 'INFO' -Source 'Monitor' -Target 'System' -Details 'Process monitoring started.'
 
     $known = Get-LightweightProcessMap
     $recentStarts = [System.Collections.Generic.Queue[datetime]]::new()
+    $alertedHighLoad = @{}
     $intervalMs = if ($script:Config -and $script:Config.Monitoring.PollIntervalMs -ge 200) { [int]$script:Config.Monitoring.PollIntervalMs } else { 500 }
     $burstWindowSec = if ($script:Config -and $script:Config.Monitoring.BurstWindowSeconds -ge 1) { [int]$script:Config.Monitoring.BurstWindowSeconds } else { 5 }
     $burstThreshold = if ($script:Config -and $script:Config.Monitoring.BurstThresholdCount -ge 2) { [int]$script:Config.Monitoring.BurstThresholdCount } else { 4 }
+    $highMemMb = if ($script:Config -and $script:Config.Monitoring.HighMemoryMbThreshold -ge 50) { [double]$script:Config.Monitoring.HighMemoryMbThreshold } else { 800 }
+    $highCpuSec = if ($script:Config -and $script:Config.Monitoring.HighCpuSecondsThreshold -ge 1) { [double]$script:Config.Monitoring.HighCpuSecondsThreshold } else { 30 }
 
     try {
         do {
@@ -496,51 +562,70 @@ function Start-MmoMonitoring {
             }
 
             foreach ($pidKey in $current.Keys) {
+                $procItem = $current[$pidKey]
+                $targetStr = if (-not [string]::IsNullOrWhiteSpace($procItem.Path)) { $procItem.Path } else { ($procItem.Name + ' (PID ' + $procItem.Pid + ')') }
+
                 if (-not $known.ContainsKey($pidKey)) {
-                    $procItem = $current[$pidKey]
                     $recentStarts.Enqueue($now)
+                    $startDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " MemMB=" + $procItem.MemMb + " CPU_s=" + $procItem.CpuSec + " started."
+                    Write-MmoRecord -Level 'INFO' -Source 'ProcessStart' -Target $targetStr -Details $startDetails
+                    Write-ActionStatus ("[REAL LOG - START] " + $startDetails) Green
 
                     $isSuspicious = Test-SuspiciousPath -Path $procItem.Path
                     $isBurst = ($recentStarts.Count -ge $burstThreshold)
-                    $targetStr = if (-not [string]::IsNullOrWhiteSpace($procItem.Path)) { $procItem.Path } else { ($procItem.Name + ' (PID ' + $procItem.Pid + ')') }
-
                     if ($isSuspicious -or $isBurst) {
                         $reasons = @()
                         if ($isSuspicious) { $reasons += 'SuspiciousPath' }
                         if ($isBurst) { $reasons += ("IntensiveBurst=" + $recentStarts.Count + "_in_" + $burstWindowSec + "s") }
-                        $reasonText = ($reasons -join '; ')
-                        $details = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " " + $reasonText
+                        $alertDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " Warning=" + ($reasons -join '; ')
+                        Write-MmoRecord -Level 'ALERT' -Source 'ProcessWarning' -Target $targetStr -Details $alertDetails -IsAlert
+                        Write-ActionStatus ("[ALERT -> Alert Folder] " + $alertDetails) Red
 
-                        Write-MmoRecord -Level 'ALERT' -Source 'ProcessAlert' -Target $targetStr -Details $details -IsAlert
-                        Write-ActionStatus ("[ALERT -> Alert Folder] " + $details) Red
-
-                        $msg = "🚨 <b>MMO Alert</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$details</code>"
-                        Send-MmoApiAlert -TextMessage $msg -Payload @{
+                        Send-MmoApiAlert -TextMessage ("🚨 <b>MMO Alert</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$alertDetails</code>") -Payload @{
                             product   = 'MMO'
                             level     = 'ALERT'
                             timestamp = ($now.ToString('yyyy-MM-dd HH:mm:ss'))
                             host      = $env:COMPUTERNAME
                             target    = $targetStr
-                            details   = $details
+                            details   = $alertDetails
                         }
                     }
-                    else {
-                        $details = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " started."
-                        Write-MmoRecord -Level 'INFO' -Source 'ProcessStart' -Target $targetStr -Details$details
-                        Write-ActionStatus ("[START] " + $details) Green
+                }
+
+                # High resource load check (High RAM or High CPU usage)
+                $loadReasons = @()
+                if ($procItem.MemMb -ge $highMemMb)  { $loadReasons += ("HighMemoryMB=" + $procItem.MemMb) }
+                if ($procItem.CpuSec -ge $highCpuSec) { $loadReasons += ("HighCpuSec=" + $procItem.CpuSec) }
+
+                if ($loadReasons.Count -gt 0 -and -not $alertedHighLoad.ContainsKey($pidKey)) {
+                    $alertedHighLoad[$pidKey] = $true
+                    $loadDetails = "Process=" + $procItem.Name + " PID=" + $procItem.Pid + " HighLoadWarning=" + ($loadReasons -join '; ')
+                    Write-MmoRecord -Level 'WARNING' -Source 'HighResourceLoad' -Target $targetStr -Details $loadDetails -IsAlert
+                    Write-ActionStatus ("[HIGH LOAD WARNING -> Alert Folder] " + $loadDetails) Yellow
+
+                    Send-MmoApiAlert -TextMessage ("⚠️ <b>MMO High Load Warning</b>`nHost: <code>$env:COMPUTERNAME</code>`nTarget: <code>$targetStr</code>`nDetails: <code>$loadDetails</code>") -Payload @{
+                        product   = 'MMO'
+                        level     = 'WARNING'
+                        timestamp = ($now.ToString('yyyy-MM-dd HH:mm:ss'))
+                        host      = $env:COMPUTERNAME
+                        target    = $targetStr
+                        details   = $loadDetails
                     }
                 }
             }
 
-            foreach ($oldPid in$known.Keys) {
-                if (-not $current.ContainsKey($oldPid)) {$oldItem = $known[$oldPid]
-                    $targetStr = if (-not [string]::IsNullOrWhiteSpace($oldItem.Path)) { $oldItem.Path } else { ($oldItem.Name + ' (PID ' + $oldItem.Pid + ')') }$details = "Process=" + $oldItem.Name + " PID=" + $oldItem.Pid + " exited."
-                    Write-MmoRecord -Level 'INFO' -Source 'ProcessStop' -Target $targetStr -Details$details
-                    Write-ActionStatus ("[EXIT] " + $details) DarkGray
+            foreach ($oldPid in $known.Keys) {
+                if (-not $current.ContainsKey($oldPid)) {
+                    $oldItem = $known[$oldPid]
+                    $targetStr = if (-not [string]::IsNullOrWhiteSpace($oldItem.Path)) { $oldItem.Path } else { ($oldItem.Name + ' (PID ' + $oldItem.Pid + ')') }
+                    $exitDetails = "Process=" + $oldItem.Name + " PID=" + $oldItem.Pid + " exited."
+                    Write-MmoRecord -Level 'INFO' -Source 'ProcessStop' -Target $targetStr -Details $exitDetails
+                    Write-ActionStatus ("[REAL LOG - EXIT] " + $exitDetails) DarkGray
+                    if ($alertedHighLoad.ContainsKey($oldPid)) { [void]$alertedHighLoad.Remove($oldPid) }
                 }
             }
 
-            $known =$current
+            $known = $current
             if ($Once) { break }
         } while ($true)
     }
@@ -554,7 +639,7 @@ function Show-MmoMenu {
     while ($true) {
         Write-Host ''
         Write-Host '=== MMO — Mono Monitor Defender ===' -ForegroundColor Cyan
-        Write-Host ("الوضع / Mode: {0} | API: {1} | الإعداد / Setup: {2}" -f $script:Config.Mode, $script:Config.Api.Enabled, $script:Config.SetupCompleted)
+        Write-Host ("المسار / Root: {0} | الوضع / Mode: {1} | API: {2}" -f $script:RootPath, $script:Config.Mode, $script:Config.Api.Enabled)
         Write-Host '[1] بدء المراقبة / Start monitoring'
         Write-Host '[2] فتح مجلد السجلات / Open logs folder'
         Write-Host '[3] فتح مجلد التنبيهات / Open Alert folder'
@@ -570,12 +655,12 @@ function Show-MmoMenu {
         switch ($choice) {
             '1' { Start-MmoMonitoring }
             '2' {
-                if (-not (Test-Path -LiteralPath $script:LogsPath)) { New-Item -ItemType Directory -Path$script:LogsPath -Force | Out-Null }
+                if (-not (Test-Path -LiteralPath $script:LogsPath)) { New-Item -ItemType Directory -Path $script:LogsPath -Force | Out-Null }
                 Write-ActionStatus ("فتح مجلد السجلات / Opening logs folder: " + $script:LogsPath) Cyan
                 Start-Process -FilePath $script:LogsPath
             }
             '3' {
-                if (-not (Test-Path -LiteralPath $script:AlertPath)) { New-Item -ItemType Directory -Path$script:AlertPath -Force | Out-Null }
+                if (-not (Test-Path -LiteralPath $script:AlertPath)) { New-Item -ItemType Directory -Path $script:AlertPath -Force | Out-Null }
                 Write-ActionStatus ("فتح مجلد التنبيهات / Opening Alert folder: " + $script:AlertPath) Cyan
                 Start-Process -FilePath $script:AlertPath
             }
@@ -589,7 +674,7 @@ function Show-MmoMenu {
             '8' { Stop-OldMonitorProcesses }
             '9' {
                 Remove-ConfigAndSetupFiles
-                if ($null -eq$script:Config) {
+                if ($null -eq $script:Config) {
                     Run-FourStepSetup
                 }
             }
@@ -603,20 +688,26 @@ function Show-MmoMenu {
 }
 
 try {
-    foreach ($dir in @($script:LogsPath, $script:ErrorsPath,$script:AlertPath)) {
+    Write-ActionStatus "[1/4] التحقق من مجلدات العمل (logs / Alert / errors) / Step 1: Checking folders..." Cyan
+    foreach ($dir in @($script:LogsPath, $script:ErrorsPath, $script:AlertPath)) {
         if (-not (Test-Path -LiteralPath $dir)) {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            Write-ActionStatus ("تم إنشاء المجلد / Created folder: " + $dir) Green
         }
     }
 
+    Write-ActionStatus "[2/4] فحص ملف التكوين config.json / Step 2: Checking config.json..." Cyan
     if (Test-Path -LiteralPath $script:ConfigPath) {
-        $script:Config = Repair-ConfigSchema (Get-Content -LiteralPath$script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $script:Config = Repair-ConfigSchema (Get-Content -LiteralPath $script:ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+        Write-ActionStatus "ملف config.json موجود وتم التحقق منه / config.json verified." Green
     }
     else {
         $script:Config = New-DefaultConfig
+        Write-ActionStatus "ملف config.json غير موجود؛ سيتم إنشاؤه / config.json missing; creating..." Yellow
     }
 
-    $needsSetup = (-not (Test-Path -LiteralPath$script:ConfigPath)) -or
+    Write-ActionStatus "[3/4] فحص التوثيق والشهادة والإعداد / Step 3: Checking setup, cert & docs..." Cyan
+    $needsSetup = (-not (Test-Path -LiteralPath $script:ConfigPath)) -or
                   (-not [bool]$script:Config.SetupCompleted) -or
                   (-not (Test-Path -LiteralPath $script:DocsPath)) -or
                   ([string]::IsNullOrWhiteSpace([string]$script:Config.Certificate.Thumbprint))
@@ -624,13 +715,17 @@ try {
     if ($needsSetup) {
         Run-FourStepSetup
     }
+    else {
+        Write-ActionStatus "الإعداد والشهادة والتوثيق مكتملون / Setup, certificate & docs are ready." Green
+    }
 
+    Write-ActionStatus "[4/4] تجهيز واجهة التشغيل / Step 4: Preparing runtime mode..." Cyan
     if ($SetupOnly) {
         Write-ActionStatus 'تم التحقق من الإعداد / Setup check completed.' Green
         exit 0
     }
 
-    if ($Once -or$Background) {
+    if ($Once -or $Background) {
         Start-MmoMonitoring
     }
     else {
