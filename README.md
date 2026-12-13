@@ -6,24 +6,26 @@
 
 > **تنبيه | Notice**
 >
-> **العربية:** ‏MMO في مرحلته الحالية نموذج أولي للمراقبة والتنبيه، وليس برنامج مكافحة فيروسات متكاملًا أو بديلًا عن EDR أو جدار الحماية. لا ينفذ الإصدار الحالي إيقافًا خفيًا للعمليات أو حذفًا تلقائيًا للملفات أو عزلًا تلقائيًا.
+> **العربية:** ‏MMO في مرحلته الحالية نموذج أولي للمراقبة والتنبيه، وليس برنامج مكافحة فيروسات متكاملًا أو بديلًا عن EDR أو جدار الحماية. لا ينفذ الإصدار الحالي إيقافًا خفيًا للعمليات أو حذفًا تلقائيًا للملفات أو عزلًا تلقائيًا. يمكن إرسال التنبيهات إلى Telegram أو Webhook فقط بعد تفعيل وضع API وإدخال بيانات الربط يدويًا.
 >
-> **English:** MMO is currently a monitoring and alerting prototype, not a full antivirus, EDR, or firewall replacement. The current release does not silently terminate processes, automatically delete files, or perform automatic quarantine.
+> **English:** MMO is currently a monitoring and alerting prototype, not a full antivirus, EDR, or firewall replacement. The current release does not silently terminate processes, automatically delete files, or perform automatic quarantine. Telegram or Webhook alerts can be sent only after API mode is enabled and the user supplies integration credentials.
 
 ## حالة المشروع | Project Status
 
 | المكوّن / Component | الحالة بالعربية / Arabic status | Status in English |
 |---|---|---|
-| البرنامج الأساسي MMO.ps1 / Main MMO program | الملف الرئيسي الذي تُضاف إليه وظائف النظام / Main program where system features are developed | أساسي / Core |
-| الإعداد المحلي الأول / First-run setup | موجود | Implemented |
-| مراقبة بدء وانتهاء العمليات / Process start-stop monitoring | تنفيذ أولي يحتاج اختبار Windows | Initial implementation; Windows validation pending |
-| سجلات TSV للأحداث والأخطاء / TSV event and error logs | موجودة | Implemented |
-| التحذير من المسارات غير المعتادة / Unusual-path heuristic | تحذير استدلالي فقط | Heuristic warning only |
-| إنهاء العمليات أو حذف الملفات تلقائيًا / Automatic termination or deletion | غير منفذ | Not implemented |
-| فحص الذاكرة وحقن DLL / Memory and DLL injection inspection | ضمن البحث والتطوير | Research/planned |
-| تحليل الشبكة وMITM / Network and MITM analysis | مخطط | Planned |
-| Telegram وWebhook وn8n | مخطط وغير مفعّل | Planned and disabled |
-| تكامل ESP32 وDNS | مرحلة مستقبلية منفصلة | Separate future phase |
+| البرنامج الأساسي MMO.ps1 / Main MMO program | الملف الرئيسي الموحد / Unified main program | Core |
+| الإعداد المحلي الأول / First-run setup | موجود، مع خطوات إعداد تفاعلية / Implemented with interactive setup | Implemented |
+| مراقبة بدء وانتهاء العمليات / Process start-stop monitoring | تنفيذ أولي ببيانات العملية الأساسية / Initial process telemetry | Initial; Windows validation pending |
+| سجلات TSV اليومية / Daily TSV logs | ملفات يومية للأحداث والتنبيهات والأخطاء مع Headers / Daily event, alert and error files with headers | Implemented in source; runtime validation pending |
+| لقطة العمليات / Process snapshot | تصدير TSV مع PID وPPID والمسار وسطر الأوامر وحالة القائمة / TSV export with process metadata and list status | Implemented in source; runtime validation pending |
+| قوائم السماح والحظر / Allowlist and blocklist | مطابقة أسماء العمليات والمسارات وSHA-256 / Process, path and SHA-256 matching | Initial implementation |
+| Telegram وWebhook / API alerts | إرسال تنبيهات عند تفعيل API وإدخال بيانات المستخدم / Alerts when API is enabled and user credentials are configured | Implemented; not tested here |
+| اختبار API / API test | خيار مستقل في القائمة / Dedicated menu action | Implemented in source |
+| تجميد العمليات أو إنهاؤها تلقائيًا / Automatic process suspension or termination | غير مفعّل في مسار المراقبة الحالي / Not active in the current monitoring path | Not implemented as automatic response |
+| فحص الذاكرة وحقن DLL / Memory and DLL injection inspection | ضمن البحث والتطوير / Research and development | Planned |
+| تحليل الشبكة وMITM / Network and MITM analysis | مخطط / Planned | Planned |
+| تكامل ESP32 وDNS | مرحلة مستقبلية منفصلة / Separate future phase | Planned |
 
 ## المتطلبات | Requirements
 
@@ -100,13 +102,13 @@ Timestamp    Level    Source    Target    Details
 **العربية:**
 - المراقبة والتسجيل أولًا؛ أي إجراء استجابة يحتاج تصميمًا مستقلًا وموافقة صريحة.
 - التحذير من المسارات غير المعتادة لا يثبت وجود برمجية خبيثة.
-- لا تُنشأ استثناءات Defender ولا مهام بدء تشغيل خفية ولا تُرسل بيانات إلى الخارج في هذه النسخة.
+- لا تُنشأ استثناءات Defender ولا مهام بدء تشغيل خفية. لا تُرسل تنبيهات خارج الجهاز إلا بعد تفعيل وضع API وإعداد Telegram أو Webhook يدويًا.
 - اختبر البرنامج داخل جهاز افتراضي تجريبي قبل الاعتماد عليه.
 
 **English:**
 - Monitoring and logging come first; response actions require separate design and explicit consent.
 - An unusual-path warning is not proof of malware.
-- This release does not create Defender exclusions, hidden startup tasks, or remote telemetry uploads.
+- This release does not create Defender exclusions or hidden startup tasks. Alerts leave the device only after the user explicitly enables API mode and configures Telegram or a Webhook.
 - Test the software in a disposable virtual machine before relying on it.
 
 ## هيكل المستودع | Repository Layout
